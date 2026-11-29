@@ -134,7 +134,14 @@ def _validate_note(note: Any, index: int) -> None:
     flags = _integer(note.get("flags", 0), f"{path}.flags") & MASK32
     line = _integer(note.get("line", 0), f"{path}.line")
 
-    if note_type in (1, 2):
+    if note_type == 1 and flags & 0x04000000:
+        if flags != 0x04000000:
+            _fail(f"{path}.flags", "skynote 不能混用其它音符标记")
+        if end_ms != start_ms or _integer(note.get("track"), f"{path}.track") != 4:
+            _fail(path, "skynote 必须是 Sky 层的瞬时音符")
+        if fractions[0] != fractions[1] or fractions[2] != fractions[3] or fractions[2] <= 0:
+            _fail(f"{path}.fractions", "skynote 必须有一致中心和正宽度")
+    elif note_type in (1, 2):
         lane_number = fractions[0] * 4
         if lane_number.denominator != 1 or not 0 <= lane_number <= 5:
             _fail(f"{path}.fractions[0]", "地键轨道必须在 0..5")

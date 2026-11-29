@@ -43,6 +43,7 @@ class EventType(IntEnum):
 
 # 新增语句用的标记位（游戏本体在同类型音符上不会读取这些位）
 BOMB_FLAG = 0x8000        # tap 上的地雷标记
+SKYNOTE_FLAG = 0x04000000  # 独立天空点击音符，运行期编译成单记录 Tap
 NOINPUT_FLAG = 0x8000     # skyarea 上的“仅渲染”标记（新表示：落在 note.flags；打包器整体写回 field5）
 TRACKMOVE_MAGIC = 0x54524B  # trackmove 容器谱面的标记（存放在 flags 的高 24 位）
 TRACKMOVE_DEN = 1000000   # trackmove 坐标的分数分母
@@ -1166,9 +1167,21 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         container_note(0, offset_ms, 0, AUDIOOFFSET_MAGIC << 8)
                         audiooffset_seen = True
                 case "skynote":
-                    raise ValueError(
-                        "skynote 已停用；当前版本不会为该语句生成或保留原生载荷"
+                    if len(note_arguments_list) != 4:
+                        raise ValueError(f"第 {line_no} 行：skynote 需要四个参数")
+                    t = round_ms(note_arguments_list[0])
+                    center, denominator, width = map(int, note_arguments_list[1:])
+                    if denominator <= 0 or width <= 0:
+                        raise ValueError(f"第 {line_no} 行：skynote 分母和宽度必须大于 0")
+                    note = Note(
+                        index=note_count, group_id=0, note_type=NoteType.TAP,
+                        track_id=4, time_ms=t, end_ms=t,
+                        fractions=[[center, denominator], [center, denominator],
+                                   [width, denominator], [width, denominator]],
+                        flags=SKYNOTE_FLAG,
                     )
+                    note_count += 1
+                    parsed_notes.append(note)
                 case "timinggroup":
                     # 块式：
                     #   timinggroup(n,noinput=true) { ... }

@@ -34,5 +34,23 @@
     "sha256": "202D09B5239ED39039CE571C64C2DC3500557F627D619C98A36041F505788E2A",
     "lines": 35,
     "document": "files/SPCConverter/ui_widgets.md"
+  },
+  {
+    "source": "src/spc_v0_chart_decoder.py",
+    "document": "files/src/spc_v0_chart_decoder.md",
+    "sha256": "680229C9A01276AA0DECF3FF292AC33EAA0F5EFEF1AD0661A390C07C64002975",
+    "lines": 1583
+  },
+  {
+    "source": "src/chart_validation.py",
+    "document": "files/src/chart_validation.md",
+    "sha256": "4E958CA853DF34C03D30A65D77D0A9BB10C45D6728E77363D7F7F973690EF9B7",
+    "lines": 337
+  },
+  {
+    "source": "src/spc_semantic.py",
+    "document": "files/src/spc_semantic.md",
+    "sha256": "2D074CF9045B71D6E9C986775A0880DBF681221FB2098A6B8911E632042D10CD",
+    "lines": 577
   }
 ]

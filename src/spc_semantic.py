@@ -19,6 +19,7 @@ NOINPUT_BIT = 0x80000000
 NOCLIP_BIT = 0x40000000
 NOINPUT_NOTE_FLAG = 0x8000
 BOMB_FLAG = 0x8000
+SKYNOTE_FLAG = 0x04000000
 FLICK_DIRECTION_MASK = 0xFF00
 SKYAREA_LEFT_EASE_MASK = 0x1C
 SKYAREA_RIGHT_EASE_MASK = 0xE0
@@ -289,6 +290,12 @@ def _v0_note_lines(note: dict[str, Any]) -> list[str]:
     flags = _effective_flags(note)
 
     if note_type == 1:
+        if flags & SKYNOTE_FLAG:
+            center = _fraction(fractions[0])
+            width = _fraction(fractions[2])
+            denominator = math.lcm(center.denominator, width.denominator)
+            return [f"skynote({time_ms},{center.numerator * (denominator // center.denominator)},"
+                    f"{denominator},{width.numerator * (denominator // width.denominator)})"]
         lane = int(round(
             4.0 * float(fractions[0][0]) / float(fractions[0][1])))
         width = int(round(
