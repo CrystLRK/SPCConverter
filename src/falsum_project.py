@@ -14,6 +14,7 @@ from audio_resolution import (
     resolve_discovered_audio,
 )
 from song_package import ConversionError
+from automatic_ids import AutomaticSongId
 from spc_converter import read_source
 from studio_project import (
     StudioDifficulty,
@@ -87,7 +88,14 @@ def load_falsum_project(
 
         title = _required_text(data, "title", "歌曲标题")
         artist = _text(data, "artist")
-        song_id = _required_text(data, "songId", "歌曲内部 ID")
+        raw_song_id = data.get("songId")
+        try:
+            automatic_id = AutomaticSongId(raw_song_id, str(source) + "!song.json")
+        except UnicodeError as exc:
+            raise ConversionError("歌曲内部 ID 包含无效 Unicode") from exc
+        except ValueError:
+            automatic_id = AutomaticSongId(source.stem, str(source))
+        song_id = automatic_id.value
         audio_name = _nested_text(
             data,
             "audio",
@@ -197,6 +205,7 @@ def load_falsum_project(
             jacket=cover,
             background=background,
             source_code_hint=song_id,
+            automatic_id=automatic_id,
             active_difficulty=active,
             preview_start_seconds=0.0,
             preview_end_seconds=0.0,

@@ -1,20 +1,20 @@
 [
   {
     "source": "src/spc_converter.py",
-    "sha256": "E3625992CE0229EC018E93AC63AFBA6B1BD289D792C7953B156A407FDFFDEC83",
+    "sha256": "A27776B83B974244BF389F0E5A8750251BA7FD5ADE19C4DB76F56F7051CDD80B",
     "lines": 819,
     "document": "files/SPCConverter/spc_converter.md"
   },
   {
     "source": "src/song_package.py",
-    "sha256": "BDBF10AB60A7CC64E2FA6C5DE1381241A95E01D31E2EA005504514980A954E34",
-    "lines": 1056,
+    "sha256": "882D3A0D2EA1BEA627E205D81DCBA07B87B104AB1FCDCDDC40CD0CA39E7EE6A5",
+    "lines": 1077,
     "document": "files/SPCConverter/song_package.md"
   },
   {
     "source": "src/gui.py",
-    "sha256": "5E602330336D3F0D8CBBF556AB16DFB2420D9AE99B07DB8C50F6759C957DECA7",
-    "lines": 970,
+    "sha256": "D070C0ED97266CBD6614ECB356EEFD884748D118B7E3138165FDE9CF04C37C39",
+    "lines": 984,
     "document": "files/SPCConverter/gui.md"
   },
   {
@@ -25,8 +25,8 @@
   },
   {
     "source": "src/song_models.py",
-    "sha256": "9536E96FBCB2806C53B25487E426E3D305C5FD6813225C67FA3C943D2D079874",
-    "lines": 75,
+    "sha256": "2583681859B654AF15C59D1720A9DBCA31D668C598E6BFA79F9F7B726217353E",
+    "lines": 77,
     "document": "files/SPCConverter/song_models.md"
   },
   {
@@ -52,5 +52,35 @@
     "document": "files/src/spc_semantic.md",
     "sha256": "2D074CF9045B71D6E9C986775A0880DBF681221FB2098A6B8911E632042D10CD",
     "lines": 577
+  },
+  {
+    "source": "src/automatic_ids.py",
+    "sha256": "15C20944E437B1C4C3EDF1658A4641883CA9AD1BFDE935652E4151EB5CD539B5",
+    "lines": 99,
+    "document": "files/SPCConverter/automatic_ids.md"
+  },
+  {
+    "source": "src/studio_project.py",
+    "sha256": "5D2A3B4C49A5D04A91AFABEE9766E6748081B24C0CEB9F2CCB0DA0688D03F9B8",
+    "lines": 638,
+    "document": "files/SPCConverter/studio_project.md"
+  },
+  {
+    "source": "src/falsum_project.py",
+    "sha256": "104EC85E6CE5297125A0BDF0BF239BCF91F9382FF4FF0BEA051A79AA8AC7ECE8",
+    "lines": 337,
+    "document": "files/SPCConverter/falsum_project.md"
+  },
+  {
+    "source": "src/studio_project_tab.py",
+    "sha256": "F345F497F81AD4EAA0AC8F32126D7487DE0811DD604BE74F33496E6E93B20125",
+    "lines": 839,
+    "document": "files/SPCConverter/studio_project_tab.md"
+  },
+  {
+    "source": "packaging/build_release.py",
+    "sha256": "585D6C6931FF5FCA264EAEDCC24089147C8594DABD54A14BD055E6002190A5AA",
+    "lines": 80,
+    "document": "files/SPCConverter/build_release.md"
   }
 ]

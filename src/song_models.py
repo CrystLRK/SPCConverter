@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
+from automatic_ids import AutomaticSongId
 
 CURRENT_PROFILE = "current_loader"
 
@@ -51,6 +52,7 @@ class SongPackageSpec:
     profile: str = CURRENT_PROFILE
     profile_config: Path | None = None
     overwrite: bool = False
+    automatic_id: AutomaticSongId | None = None
 
 
 @dataclass

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ascii_log import ascii_text
+from automatic_ids import AutomaticSongId
 
 import os
 import queue
@@ -60,6 +61,8 @@ class SongPackageTab(ttk.Frame):
     def __init__(self, master: tk.Misc):
         super().__init__(master, padding=12)
         self.vars: dict[str, tk.StringVar] = {}
+        self._automatic_id: AutomaticSongId | None = None
+        self._automatic_id_error: str | None = None
         self.diffs: list[dict[str, tk.StringVar]] = []
         self.result_queue: queue.Queue[tuple[bool, object]] = queue.Queue()
         self.profiles = {}
@@ -82,6 +85,10 @@ class SongPackageTab(ttk.Frame):
         if key in {"folder_name", "chart_id", "base_name"}:
             def lowercase_identity(*_args: object) -> None:
                 text = var.get()
+                if key == "chart_id" and self._automatic_id is not None:
+                    if self._automatic_id.matches(text):
+                        return
+                    self._automatic_id = None
                 if text != text.lower():
                     var.set(text.lower())
             var.trace_add("write", lowercase_identity)
@@ -617,7 +624,8 @@ class SongPackageTab(ttk.Frame):
             self.vars["folder_name"].set(folder)
         safe = re_safe(folder)
         if not self.vars["chart_id"].get().strip():
-            self.vars["chart_id"].set(safe)
+            self._automatic_id = AutomaticSongId(folder, "basic-fill-identity")
+            self.vars["chart_id"].set(folder)
         if not self.vars["base_name"].get().strip():
             self.vars["base_name"].set(safe)
 
@@ -670,6 +678,10 @@ class SongPackageTab(ttk.Frame):
         profile_key = self.profiles_by_label.get(self.profile_label.get())
         if not profile_key:
             raise ValueError("请选择配置结构")
+        automatic = self._automatic_id
+        raw_id = self.vars["chart_id"].get()
+        if automatic is not None and not automatic.matches(raw_id):
+            automatic = None
         return SongPackageSpec(
             output_root=Path(
                 self.vars["output_root"].get().strip()
@@ -683,7 +695,9 @@ class SongPackageTab(ttk.Frame):
             style_pack_slug=pack.style_pack_slug if pack else DEFAULT_PACK_STYLE,
             pack_sort_order=pack.sort_order if pack else 0,
             folder_name=self.vars["folder_name"].get().strip() or "custom_song",
-            chart_id=self.vars["chart_id"].get().strip() or self.vars["folder_name"].get().strip(),
+            chart_id=(automatic.value if automatic is not None else
+                      self.vars["chart_id"].get().strip() or self.vars["folder_name"].get().strip()),
+            automatic_id=automatic,
             base_name=self.vars["base_name"].get().strip() or self.vars["chart_id"].get().strip(),
             song_title=self.vars["song_title"].get().strip() or "Custom Song",
             artist=self.vars["artist"].get().strip() or "Custom Artist",

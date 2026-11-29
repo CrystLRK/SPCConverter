@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from audio_resolution import detect_audio_format
+from automatic_ids import AutomaticSongId
 from config_profiles import (
     ProfileDefinition,
     load_profiles,
@@ -74,13 +75,25 @@ def _safe_folder(value: str, fallback: str = "Custom Song") -> str:
 def _normalized_song_spec(spec: SongPackageSpec) -> SongPackageSpec:
     """Snapshot lowercase output identity without changing source paths."""
     folder = _safe_folder(spec.folder_name or spec.chart_id, "custom_song").lower()
-    chart_id = _safe_stem(spec.chart_id or folder, "custom_song").lower()
+    if spec.automatic_id is not None:
+        if not spec.automatic_id.matches(spec.chart_id):
+            raise ConversionError("自动内部代号与导出参数不一致")
+        chart_id = spec.automatic_id.value
+    else:
+        chart_id = _safe_stem(spec.chart_id or folder, "custom_song").lower()
     return replace(
         spec,
         folder_name=folder,
         chart_id=chart_id,
         base_name=_safe_stem(spec.base_name or chart_id, "custom_song").lower(),
     )
+
+
+def physical_chart_names(spec: SongPackageSpec, slots) -> dict[int, str]:
+    """Use the same physical names as the exporter, never raw logical IDs."""
+    folder = _normalized_song_spec(spec).folder_name
+    return {slot: _safe_stem(f"{folder}{slot}", f"{folder}{slot}") + ".spc"
+            for slot in slots}
 
 
 def _unique_backup(path: Path) -> Path:
@@ -224,7 +237,8 @@ def _song_schema_values(
         }
     return {
         "schema_version": 1,
-        "song_id": _safe_stem(spec.chart_id or spec.folder_name, "custom_song"),
+        "song_id": (spec.automatic_id.value if spec.automatic_id is not None
+                    else _safe_stem(spec.chart_id or spec.folder_name, "custom_song")),
         "song_title": spec.song_title,
         "artist": spec.artist,
         "chart_designer": spec.chart_designer,
@@ -787,7 +801,7 @@ def _export_song(
             )
             publish_source = merge_stage
 
-        _validate_song_publication(publish_source, chart_stems, config_file)
+        _validate_song_publication(publish_source, chart_stems, config_file, spec.automatic_id)
 
         if old_target.exists():
             if pack_folder is None and not spec.overwrite:
@@ -798,7 +812,7 @@ def _export_song(
             os.replace(old_target, backup)
         try:
             os.replace(publish_source, target)
-            _validate_song_publication(target, chart_stems, config_file)
+            _validate_song_publication(target, chart_stems, config_file, spec.automatic_id)
             actual_name = next(
                 p.name for p in target.parent.iterdir()
                 if p.name.casefold() == target.name.casefold()
@@ -938,6 +952,7 @@ def _prepare_lowercase_merge(
 
 def _validate_song_publication(
     folder: Path, chart_stems: dict[int, str], config_file: str,
+    automatic_id: AutomaticSongId | None = None,
 ) -> None:
     """Verify physical chart names and decoding before accepting a publication."""
     for entry in folder.iterdir():
@@ -957,10 +972,16 @@ def _validate_song_publication(
         validate_showtext_sidecar(entry, entry.name)
     config = json.loads((folder / config_file).read_text(encoding="utf-8"))
     references: list[str] = []
+    if automatic_id is not None and (not isinstance(config, dict) or
+            not any(key in config for key in ("id", "song_id", "chart_id"))):
+        raise ConversionError("发布配置未写入自动内部代号")
     if isinstance(config, dict):
         for key in ("id", "song_id", "chart_id"):
             value = config.get(key)
-            if isinstance(value, str) and value != value.lower():
+            if automatic_id is not None and key in config:
+                if value != automatic_id.value:
+                    raise ConversionError("发布配置的自动内部代号与来源不一致")
+            elif isinstance(value, str) and value != value.lower():
                 raise ConversionError("配置内部代号未保持小写：" + value)
         charts = config.get("chart")
         if isinstance(charts, list):

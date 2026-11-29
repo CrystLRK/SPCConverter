@@ -40,7 +40,7 @@ from lyric_statement import (  # noqa: E402
 )
 
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 from conversion_models import (FormatName, TargetFormat, ConversionError, SourceChart, ConvertResult)
 
 FORMAT_NAMES: dict[str, str] = {

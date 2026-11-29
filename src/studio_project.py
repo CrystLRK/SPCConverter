@@ -18,6 +18,7 @@ from audio_resolution import (
     resolve_discovered_audio,
 )
 from song_package import DifficultyInput, SongPackageSpec
+from automatic_ids import AutomaticSongId, directory_automatic_id
 from spc_converter import ConversionError, read_source
 
 
@@ -69,6 +70,8 @@ class StudioProject:
     preview_start_seconds: float
     preview_end_seconds: float
     difficulties: tuple[StudioDifficulty, ...]
+    automatic_id: AutomaticSongId | None = None
+    automatic_id_error: str | None = None
 
     @property
     def non_empty_difficulties(self) -> tuple[StudioDifficulty, ...]:
@@ -112,8 +115,14 @@ class StudioProject:
         pack_folder_name: str = "User Charts",
         included_slots: Iterable[int] | None = None,
         overwrite: bool = False,
+        automatic_id: AutomaticSongId | None = None,
     ) -> SongPackageSpec:
-        code = validate_internal_code(internal_code)
+        if automatic_id is not None:
+            if not automatic_id.matches(internal_code):
+                raise ConversionError("自动内部代号与参数快照不一致")
+            code = automatic_id.value
+        else:
+            code = validate_internal_code(internal_code)
         selected = (
             self.non_empty_difficulties
             if included_slots is None
@@ -134,6 +143,7 @@ class StudioProject:
         return SongPackageSpec(
             output_root=output_root,
             folder_name=code,
+            automatic_id=automatic_id,
             chart_id=code,
             base_name=code,
             song_title=self.title,
@@ -253,14 +263,15 @@ def find_chart_name_conflicts(
     slots: Iterable[int],
     *,
     ignore_folder: Path | None = None,
+    physical_names: Iterable[str] | None = None,
 ) -> list[Path]:
     root = charts_root.resolve()
     if not root.is_dir():
         return []
-    expected = {
-        name.casefold()
-        for name in chart_names(internal_code, slots).values()
-    }
+    names = list(physical_names) if physical_names is not None else list(chart_names(internal_code, slots).values())
+    if any(Path(name).name != name or "\\" in name for name in names):
+        raise ConversionError("谱面文件名不能包含目录")
+    expected = {name.casefold() for name in names}
     ignored = ignore_folder.resolve() if ignore_folder is not None else None
     conflicts: list[Path] = []
     for path in root.rglob("*.spc"):
@@ -319,6 +330,7 @@ def load_studio_source(
             project = _load_studio_manifest(
                 manifests[0],
                 audio_chooser,
+                automatic_name=candidate.stem if manifests[0].parent == extraction_root else None,
             )
             return project, StudioProjectSession(
                 candidate,
@@ -334,6 +346,8 @@ def load_studio_source(
 def _load_studio_manifest(
     manifest: Path,
     audio_chooser: AudioChooser | None,
+    *,
+    automatic_name: str | None = None,
 ) -> StudioProject:
     root = manifest.parent.resolve()
     try:
@@ -424,6 +438,12 @@ def _load_studio_manifest(
     if set(by_index) != {0, 1, 2, 3}:
         raise ConversionError("Studio 工程必须包含 0..3 四个唯一难度槽位")
 
+    automatic_id = None
+    automatic_error = None
+    try:
+        automatic_id = directory_automatic_id(root, automatic_name)
+    except (OSError, ValueError, UnicodeError) as exc:
+        automatic_error = str(exc)
     return StudioProject(
         root=root,
         manifest=manifest,
@@ -432,7 +452,9 @@ def _load_studio_manifest(
         audio=audio,
         jacket=jacket,
         background=background,
-        source_code_hint=None,
+        source_code_hint=automatic_id.value if automatic_id is not None else None,
+        automatic_id=automatic_id,
+        automatic_id_error=automatic_error,
         active_difficulty=active,
         preview_start_seconds=preview_start,
         preview_end_seconds=preview_end,
