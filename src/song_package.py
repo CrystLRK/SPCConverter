@@ -37,7 +37,7 @@ from spc_converter import (
 )
 
 
-CURRENT_PROFILE = "current_loader"
+from song_models import CURRENT_PROFILE, DifficultyInput, SongPackageSpec, ExportResult
 LEGACY_PROFILE = "legacy_collection"
 TEMPLATE_PROFILE = "simple_example"
 
@@ -51,65 +51,10 @@ DIFFICULTY_SLOTS = (
 )
 
 
-@dataclass
-class DifficultyInput:
-    slot: int
-    chart: Path | None = None
-    rating: int = 1
-    level_section_indicator: str = ""
-    chart_designer: str = ""
-    jacket_designer: str = ""
-    background: Path | None = None
 
 
-@dataclass
-class SongPackageSpec:
-    output_root: Path
-    folder_name: str
-    chart_id: str
-    base_name: str
-    song_title: str
-    artist: str
-    chart_designer: str
-    jacket_designer: str
-    audio: Path
-    jacket_large: Path | None
-    jacket_small: Path | None
-    background: Path | None = None
-    pack_folder_name: str = "User Charts"
-    pack_id: str = "user-charts"
-    pack_title: str = "User Charts"
-    pack_artist: str = ""
-    pack_description: str = ""
-    style_pack_slug: str = "act-4"
-    pack_sort_order: int = 0
-    pack_jacket: Path | None = None
-    template_song_id: int = 10
-    gameplay_background: str | None = None
-    character_identifier: str | None = None
-    preview_start_seconds: float = 0.0
-    preview_end_seconds: float | None = None
-    preview_audio: Path | None = None
-    preview_audio_start: float | None = None
-    preview_audio_end: float | None = None
-    difficulties: list[DifficultyInput] = field(default_factory=list)
-    profile: str = CURRENT_PROFILE
-    profile_config: Path | None = None
-    overwrite: bool = False
 
 
-@dataclass
-class ExportResult:
-    pack_folder: Path | None
-    pack_config: Path | None
-    folder: Path
-    config: Path
-    audio: Path
-    jacket_large: Path
-    jacket_small: Path
-    charts: list[Path]
-    profile: str
-    warnings: list[str] = field(default_factory=list)
 
 
 def _safe_stem(value: str, fallback: str = "custom_song") -> str:

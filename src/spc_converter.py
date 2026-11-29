@@ -41,8 +41,7 @@ from lyric_statement import (  # noqa: E402
 
 
 VERSION = "1.3.0"
-FormatName = Literal["v0", "v1", "json"]
-TargetFormat = Literal["auto", "v0", "v1", "json"]
+from conversion_models import (FormatName, TargetFormat, ConversionError, SourceChart, ConvertResult)
 
 FORMAT_NAMES: dict[str, str] = {
     "v0": "SPC V0 明文",
@@ -57,30 +56,10 @@ KEY_COMMENT_RE = re.compile(
 )
 
 
-class ConversionError(RuntimeError):
-    pass
 
 
-@dataclass
-class SourceChart:
-    path: Path
-    kind: FormatName
-    standard: dict
-    raw: dict | None = None
-    embedded_key: str | None = None
 
 
-@dataclass
-class ConvertResult:
-    source: Path
-    output: Path
-    source_format: str
-    target_format: str
-    source_key: str | None
-    target_key: str | None
-    notes: int
-    events: int
-    warnings: list[str] = field(default_factory=list)
 
 
 def _configure_console() -> None:

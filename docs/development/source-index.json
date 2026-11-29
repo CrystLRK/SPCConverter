@@ -1,0 +1,38 @@
+[
+  {
+    "source": "src/spc_converter.py",
+    "sha256": "E3625992CE0229EC018E93AC63AFBA6B1BD289D792C7953B156A407FDFFDEC83",
+    "lines": 819,
+    "document": "files/SPCConverter/spc_converter.md"
+  },
+  {
+    "source": "src/song_package.py",
+    "sha256": "BDBF10AB60A7CC64E2FA6C5DE1381241A95E01D31E2EA005504514980A954E34",
+    "lines": 1056,
+    "document": "files/SPCConverter/song_package.md"
+  },
+  {
+    "source": "src/gui.py",
+    "sha256": "5E602330336D3F0D8CBBF556AB16DFB2420D9AE99B07DB8C50F6759C957DECA7",
+    "lines": 970,
+    "document": "files/SPCConverter/gui.md"
+  },
+  {
+    "source": "src/conversion_models.py",
+    "sha256": "0C36FE5FCBEA81197F13B99B5EEB3EFDBEC733B740E7BE5B953C97C57C4BB24E",
+    "lines": 44,
+    "document": "files/SPCConverter/conversion_models.md"
+  },
+  {
+    "source": "src/song_models.py",
+    "sha256": "9536E96FBCB2806C53B25487E426E3D305C5FD6813225C67FA3C943D2D079874",
+    "lines": 75,
+    "document": "files/SPCConverter/song_models.md"
+  },
+  {
+    "source": "src/ui_widgets.py",
+    "sha256": "202D09B5239ED39039CE571C64C2DC3500557F627D619C98A36041F505788E2A",
+    "lines": 35,
+    "document": "files/SPCConverter/ui_widgets.md"
+  }
+]
