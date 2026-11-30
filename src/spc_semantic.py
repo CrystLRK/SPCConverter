@@ -294,8 +294,12 @@ def _v0_note_lines(note: dict[str, Any]) -> list[str]:
             center = _fraction(fractions[0])
             width = _fraction(fractions[2])
             denominator = math.lcm(center.denominator, width.denominator)
+            suffix = ""
+            if flags & 0x08000000:
+                y = _fraction(fractions[1])
+                suffix = f",{y.numerator},{y.denominator}"
             return [f"skynote({time_ms},{center.numerator * (denominator // center.denominator)},"
-                    f"{denominator},{width.numerator * (denominator // width.denominator)})"]
+                    f"{denominator},{width.numerator * (denominator // width.denominator)}{suffix})"]
         lane = int(round(
             4.0 * float(fractions[0][0]) / float(fractions[0][1])))
         width = int(round(
@@ -459,6 +463,8 @@ def serialize_v0_semantic(obj: dict[str, Any]) -> str:
     for note in all_notes:
         note_type = int(note["type"])
         flags = int(note.get("flags", 0))
+        if note_type == 1 and flags == 0x0C000000:
+            needs_config = True
         if note_type == 3:
             magic = (flags >> 8) & 0xFFFFFF
             if magic in (ARC_MAGIC, FLICK3D_MAGIC):

@@ -1167,18 +1167,25 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         container_note(0, offset_ms, 0, AUDIOOFFSET_MAGIC << 8)
                         audiooffset_seen = True
                 case "skynote":
-                    if len(note_arguments_list) != 4:
-                        raise ValueError(f"第 {line_no} 行：skynote 需要四个参数")
+                    if len(note_arguments_list) not in (4, 6):
+                        raise ValueError(f"第 {line_no} 行：skynote 需要四个参数或六个3D参数")
                     t = round_ms(note_arguments_list[0])
-                    center, denominator, width = map(int, note_arguments_list[1:])
+                    center, denominator, width = map(int, note_arguments_list[1:4])
                     if denominator <= 0 or width <= 0:
                         raise ValueError(f"第 {line_no} 行：skynote 分母和宽度必须大于 0")
+                    is3d = len(note_arguments_list) == 6
+                    if is3d and not enable_3d_skynote:
+                        raise ValueError(f"第 {line_no} 行：六参数 skynote 需要 #config enable_3d_skynote TRUE")
+                    if is3d:
+                        y_num, y_den = map(int, note_arguments_list[4:6])
+                        if y_den <= 0:
+                            raise ValueError(f"第 {line_no} 行：skynote 高度分母必须大于0")
                     note = Note(
                         index=note_count, group_id=0, note_type=NoteType.TAP,
                         track_id=4, time_ms=t, end_ms=t,
-                        fractions=[[center, denominator], [center, denominator],
-                                   [width, denominator], [width, denominator]],
-                        flags=SKYNOTE_FLAG,
+                        fractions=[[center, denominator], [y_num, y_den] if is3d else [center, denominator],
+                                   [width, denominator], [y_num, y_den] if is3d else [width, denominator]],
+                        flags=SKYNOTE_FLAG | (0x08000000 if is3d else 0),
                     )
                     note_count += 1
                     parsed_notes.append(note)

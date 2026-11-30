@@ -1,8 +1,8 @@
 # spc_v0_chart_decoder.py
 
 > 源码：`SPCConverter/src/spc_v0_chart_decoder.py`
-> SHA256：`680229C9A01276AA0DECF3FF292AC33EAA0F5EFEF1AD0661A390C07C64002975`
-> 代码行数：1583
+> SHA256：`8E5DA245246A39257C89A9598ABAE226E9D2FD65729E990D7040428EA487D0A2`
+> 代码行数：1590
 
 ## Skynote 当前实现（2026-11-29）
 
@@ -30,3 +30,11 @@
 - `split_top_level`（第317行）
 - `_q`（第894行）
 - `parse_mode`（第967行）
+
+## 2026-11-30 本轮变更
+
+新增Skynote四参/六参独立标记合同：六参#config门禁、高度[center,y,width,y]、0x0C000000；四参原样保持。对应解析/验证/规范化往返，普通音符保持。新增语义仅本轮新Skynote/Arcaea目标，待单独离线测试；原生前仍转单Tap，内存无新增逐帧IO。
+
+## 2026-11-30 本轮变更
+
+交付前按仓库文本合同规范化换行并重新绑定源码SHA/行数，逻辑不变；此前各项结论保留，待最终构建与冻结输入核对。

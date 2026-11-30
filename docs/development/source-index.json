@@ -38,20 +38,20 @@
   {
     "source": "src/spc_v0_chart_decoder.py",
     "document": "files/src/spc_v0_chart_decoder.md",
-    "sha256": "680229C9A01276AA0DECF3FF292AC33EAA0F5EFEF1AD0661A390C07C64002975",
-    "lines": 1583
+    "sha256": "8E5DA245246A39257C89A9598ABAE226E9D2FD65729E990D7040428EA487D0A2",
+    "lines": 1590
   },
   {
     "source": "src/chart_validation.py",
     "document": "files/src/chart_validation.md",
-    "sha256": "4E958CA853DF34C03D30A65D77D0A9BB10C45D6728E77363D7F7F973690EF9B7",
-    "lines": 337
+    "sha256": "69F2171CADAACC841575C22BB8654A8935AE3499AC72FF31BDE05B0A6C6953D0",
+    "lines": 342
   },
   {
     "source": "src/spc_semantic.py",
     "document": "files/src/spc_semantic.md",
-    "sha256": "2D074CF9045B71D6E9C986775A0880DBF681221FB2098A6B8911E632042D10CD",
-    "lines": 577
+    "sha256": "DDF95D6ACE4A0AEC53EF349F1B670F30F195E6D99B8558E2F6A0E2767DAE3B9C",
+    "lines": 583
   },
   {
     "source": "src/automatic_ids.py",
