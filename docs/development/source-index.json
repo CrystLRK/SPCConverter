@@ -1,7 +1,7 @@
 [
   {
     "source": "src/spc_converter.py",
-    "sha256": "A27776B83B974244BF389F0E5A8750251BA7FD5ADE19C4DB76F56F7051CDD80B",
+    "sha256": "3B7EC6DFCFEFE2CBC48190DE14B103F01F1531A79B8F4C38D962010EFA72B46F",
     "lines": 819,
     "document": "files/SPCConverter/spc_converter.md"
   },

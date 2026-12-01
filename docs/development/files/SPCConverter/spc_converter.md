@@ -1,12 +1,12 @@
 # spc_converter.py
 
 > 源码：`SPCConverter/src/spc_converter.py`
-> SHA256：`A27776B83B974244BF389F0E5A8750251BA7FD5ADE19C4DB76F56F7051CDD80B`
+> SHA256：`3B7EC6DFCFEFE2CBC48190DE14B103F01F1531A79B8F4C38D962010EFA72B46F`
 > 代码行数：819
 
 ## 职责与本轮合同
 
-Converter engine and CLI. Version 1.3.1; this change does not alter chart syntax, payloads, note/event conversion or decoding. Existing conversion/error/ASCII logging boundaries remain.
+Converter engine and CLI. Version 1.4.0; this change does not alter chart syntax, payloads, note/event conversion or decoding. Existing conversion/error/ASCII logging boundaries remain.
 
 ## 类型与方法
 
@@ -42,3 +42,7 @@ Converter engine and CLI. Version 1.3.1; this change does not alter chart syntax
 ## 性能、失败与验证
 
 自动ID工作仅在读取/填充时进行，无持续扫描或逐音符增量。发布仍由原事务拥有；物理名冲突拒绝覆盖其它逻辑身份。验证见本地自动ID I01—I09用例、既有Converter回归和冻结GUI/CLI核验；实机未通过前不称稳定。
+
+## 1.4.0版本合同
+
+统一GUI标题、CLI --version与构建器派生Windows FileVersion/ProductVersion为1.4.0。仅版本标识更新，不改解析或序列化。测试输出记录实际1.4.0冻结CLI哈希、源谱和输出摘要。
