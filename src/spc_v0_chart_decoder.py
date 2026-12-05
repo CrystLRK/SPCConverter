@@ -1405,50 +1405,29 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     chart_base_bpm = float(chart_json["bpm"] or 0.0)
     if group_timeline_inputs and chart_base_bpm <= 0:
         raise ValueError("timinggroup 使用 bpm 时，chart() 头部 BPM 必须大于 0")
-    # 组基线规则（用户定义）：
-    # - 组内有 track 语句：时间顺序上的第一条 track 就是该组的起点，
-    #   在该时刻之前不允许出现任何音符；出现即报错；
-    # - 组内没有 track 语句：t=0 基线流速 1.0，并给出警告。
+    # Non-main groups need a real TRACK at or before their first object.
+    # Missing TRACKs are inserted at that exact first time, never blindly at 0ms.
     first_track: dict[int, int] = {}
     for time_ms, group_id, kind, _value, _order in group_timeline_inputs:
-        if kind != "track":
-            continue
-        if group_id not in first_track or time_ms < first_track[group_id]:
-            first_track[group_id] = time_ms
-    for group_id in sorted(declared_block_groups):
-        if group_id in first_track:
-            continue
-        if group_id in block_bpm_groups:
-            # 组内有 bpm 语句：组时间线已有首个事件，不需要基线。
-            continue
-        first_note_ms = 0
-        for note in parsed_notes:
-            if note.timing_group is None:
-                continue
-            if (note.timing_group & TIMINGGROUP_ID_MASK) != group_id:
-                continue
-            if first_note_ms == 0 or note.time_ms < first_note_ms:
-                first_note_ms = note.time_ms
-        _warn(
-            f"timinggroup({group_id}) 没有任何 track/bpm 语句，"
-            f"按首个音符时间 {first_note_ms}ms 流速 1.0 处理"
-        )
-        group_timeline_inputs.append(
-            (first_note_ms, group_id, "base", chart_base_bpm, -1)
-        )
+        if kind == "track":
+            first_track[group_id] = min(first_track.get(group_id, time_ms), time_ms)
+    first_note: dict[int, int] = {}
     for note in parsed_notes:
-        if note.timing_group is None:
+        if note.note_type == NoteType.TRACKMOVE:
+            magic = ((note.flags or 0) >> 8) & 0xFFFFFF
+            if magic not in (LINE_MAGIC, ARC_MAGIC, FLICK3D_MAGIC):
+                continue
+            group_id = (note.group_id >> 32) & TIMINGGROUP_ID_MASK
+        else:
+            group_id = (note.timing_group or 0) & TIMINGGROUP_ID_MASK
+        if group_id:
+            first_note[group_id] = min(first_note.get(group_id, note.time_ms), note.time_ms)
+    for group_id, first_note_ms in sorted(first_note.items()):
+        if group_id in first_track and first_track[group_id] <= first_note_ms:
             continue
-        group_id = note.timing_group & TIMINGGROUP_ID_MASK
-        if group_id == 0:
-            continue
-        first = first_track.get(group_id)
-        if first is not None and note.time_ms < first:
-            raise ValueError(
-                f"timinggroup({group_id}) 的第一条 track 在 {first}ms，"
-                f"但音符出现在 {note.time_ms}ms；"
-                f"该时刻之前不允许出现音符"
-            )
+        _warn(f"timinggroup({group_id}) 首音符同刻或之前没有 TRACK，已在 {first_note_ms}ms 补 track({first_note_ms},1)")
+        group_timeline_inputs.append((first_note_ms, group_id, "track", 1.0, source_order))
+        source_order += 1
     conflicts = sorted(sid for sid in explicit_showtext_ids
                        if TEXT_SHOWTEXT_ID_BASE <= sid < TEXT_SHOWTEXT_ID_BASE + text_index)
     if conflicts:

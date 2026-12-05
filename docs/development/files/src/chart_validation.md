@@ -1,8 +1,8 @@
 # chart_validation.py
 
 > 源码：`SPCConverter/src/chart_validation.py`
-> SHA256：`69F2171CADAACC841575C22BB8654A8935AE3499AC72FF31BDE05B0A6C6953D0`
-> 代码行数：342
+> SHA256：`8773CEF887F830D534FB3839F0A9CB5506015CC47C6BF44BD9A3AF10E3847013`
+> 代码行数：381
 
 ## Skynote 当前实现（2026-11-29）
 
@@ -28,3 +28,30 @@
 ## 2026-11-30 本轮变更
 
 交付前按仓库文本合同规范化换行并重新绑定源码SHA/行数，逻辑不变；此前各项结论保留，待最终构建与冻结输入核对。
+
+
+<!-- initialization-v1-start -->
+## 非主组首音符TRACK初始化（2026-12-05）
+
+非主时间组初始化采用首实际物件规则：原文本解析在BPM/TRACK展平前检查真实TRACK，首音符同刻或更早缺TRACK则在该刻补1并原warn；保留后续、0/负/同刻原TRACK与全部BPM，空组不补，主组保持。原chart_validation.initialize_timing_group_tracks只对已展平有效type5缺覆盖的组幂等补齐，pack_chart先原域验证再补齐，浅复制事件列表不改调用者；Line/Arc/3DFlick容器算物件，其它语句载体不算。冻结副本仅移植本轮差异，保留原日志及非目标AST。语义变更后所有可信源双格式分代重转、既有缺源豁免保留，退出态白名单导入。
+
+源码 `src/chart_validation.py`：`8773CEF887F830D534FB3839F0A9CB5506015CC47C6BF44BD9A3AF10E3847013`，381行。
+<!-- initialization-v1-end -->
+
+
+<!-- initialization-v1-chart_validation.py-start -->
+## 非主组首音符TRACK初始化（2026-12-05）
+
+非主时间组初始化采用首实际物件规则：原文本解析在BPM/TRACK展平前检查真实TRACK，首音符同刻或更早缺TRACK则在该刻补1并原warn；保留后续、0/负/同刻原TRACK与全部BPM，空组不补，主组保持。原chart_validation.initialize_timing_group_tracks只对已展平有效type5缺覆盖的组幂等补齐，pack_chart先原域验证再补齐，浅复制事件列表不改调用者；Line/Arc/3DFlick容器算物件，其它语句载体不算。冻结副本仅移植本轮差异，保留原日志及非目标AST。语义变更后所有可信源双格式分代重转、既有缺源豁免保留，退出态白名单导入。
+
+源码 `src/chart_validation.py`：`8773CEF887F830D534FB3839F0A9CB5506015CC47C6BF44BD9A3AF10E3847013`，381行。
+<!-- initialization-v1-chart_validation.py-end -->
+
+
+<!-- initialization-v1-chart_packer.py-start -->
+## 非主组首音符TRACK初始化（2026-12-05）
+
+非主时间组初始化采用首实际物件规则：原文本解析在BPM/TRACK展平前检查真实TRACK，首音符同刻或更早缺TRACK则在该刻补1并原warn；保留后续、0/负/同刻原TRACK与全部BPM，空组不补，主组保持。原chart_validation.initialize_timing_group_tracks只对已展平有效type5缺覆盖的组幂等补齐，pack_chart先原域验证再补齐，浅复制事件列表不改调用者；Line/Arc/3DFlick容器算物件，其它语句载体不算。冻结副本仅移植本轮差异，保留原日志及非目标AST。语义变更后所有可信源双格式分代重转、既有缺源豁免保留，退出态白名单导入。
+
+源码 `src/chart_packer.py`：`82C405396E9BE3C911846964DE1AC13CD9AEDEF6E2EF94764FC7030E120FA7BC`，263行。
+<!-- initialization-v1-chart_packer.py-end -->

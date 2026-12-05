@@ -340,3 +340,42 @@ def validate_standard_chart(
         validate_chart_scene(obj)
     except SceneError as exc:
         raise ChartValidationError(str(exc)) from exc
+
+
+def initialize_timing_group_tracks(obj: dict, warn=None) -> dict:
+    """Complete missing effective group-speed coverage; never change the main group.
+
+    Source text checks actual TRACK statements before flattening. Already-flat
+    data can only identify type5 effective-speed coverage, not its source syntax.
+    The returned chart shares immutable input records; caller-owned data is not edited.
+    """
+    first: dict[int, int] = {}
+    for note in obj["notes"]:
+        if int(note["type"]) == 3 and ((int(note.get("flags", 0)) >> 8) & 0xFFFFFF) not in (LINE_MAGIC, ARC_MAGIC, FLICK3D_MAGIC):
+            continue
+        group = (int(note["line"]) >> 32) & TIMING_GROUP_MASK
+        if group:
+            time = int(note["timeMs"])
+            first[group] = min(first.get(group, time), time)
+    earliest: dict[int, int] = {}
+    for event in obj.get("events", []):
+        if int(event["type"]) == 5:
+            group, time = int(event["speed"]), int(event["timeMs"])
+            earliest[group] = min(earliest.get(group, time), time)
+    additions = []
+    next_id = max((int(e["id"]) for e in obj.get("events", [])), default=-1) + 1
+    for group, time in sorted(first.items()):
+        if group in earliest and earliest[group] <= time:
+            continue
+        additions.append({"id": next_id, "type": 5, "timeMs": time,
+                          "value": 1.0, "speed": float(group), "groupBpm": 0.0})
+        next_id += 1
+        message = f"timinggroup({group}) 首音符同刻或之前缺少有效流速事件，已在 {time}ms 补 TRACK=1"
+        if warn is not None: warn(message)
+        else: print("  [WARN] " + message)
+    if not additions:
+        return obj
+    result = dict(obj)
+    result["events"] = sorted(list(obj.get("events", [])) + additions, key=lambda e: e["timeMs"])
+    result["eventCount"] = len(result["events"])
+    return result

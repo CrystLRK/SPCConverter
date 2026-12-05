@@ -38,14 +38,14 @@
   {
     "source": "src/spc_v0_chart_decoder.py",
     "document": "files/src/spc_v0_chart_decoder.md",
-    "sha256": "EEB5A7FF694821681DFB5F2C8C849FEBAE5E562B56A7B3354608A6137D097092",
-    "lines": 1590
+    "sha256": "B47FE412DAC2F4536071284E884DBAB26B1F13CC4F957F50FC866FD276057A8F",
+    "lines": 1569
   },
   {
     "source": "src/chart_validation.py",
     "document": "files/src/chart_validation.md",
-    "sha256": "69F2171CADAACC841575C22BB8654A8935AE3499AC72FF31BDE05B0A6C6953D0",
-    "lines": 342
+    "sha256": "8773CEF887F830D534FB3839F0A9CB5506015CC47C6BF44BD9A3AF10E3847013",
+    "lines": 381
   },
   {
     "source": "src/spc_semantic.py",
@@ -82,5 +82,11 @@
     "sha256": "585D6C6931FF5FCA264EAEDCC24089147C8594DABD54A14BD055E6002190A5AA",
     "lines": 80,
     "document": "files/SPCConverter/build_release.md"
+  },
+  {
+    "source": "src/chart_packer.py",
+    "document": "files/src/chart_validation.md",
+    "sha256": "82C405396E9BE3C911846964DE1AC13CD9AEDEF6E2EF94764FC7030E120FA7BC",
+    "lines": 263
   }
 ]

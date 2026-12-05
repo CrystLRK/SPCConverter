@@ -1,8 +1,8 @@
 # spc_v0_chart_decoder.py
 
 > 源码：`SPCConverter/src/spc_v0_chart_decoder.py`
-> SHA256：`EEB5A7FF694821681DFB5F2C8C849FEBAE5E562B56A7B3354608A6137D097092`
-> 代码行数：1590
+> SHA256：`B47FE412DAC2F4536071284E884DBAB26B1F13CC4F957F50FC866FD276057A8F`
+> 代码行数：1569
 
 ## Skynote 当前实现（2026-11-29）
 
@@ -47,3 +47,21 @@ SETCOLOR参数显示名统一glow，语义代次glow-fill-alpha-v2。布尔位�
 
 - `src/spc_v0_chart_decoder.py`：`EEB5A7FF694821681DFB5F2C8C849FEBAE5E562B56A7B3354608A6137D097092`，1590行。
 <!-- glow-v2-current-end -->
+
+
+<!-- initialization-v1-start -->
+## 非主组首音符TRACK初始化（2026-12-05）
+
+非主时间组初始化采用首实际物件规则：原文本解析在BPM/TRACK展平前检查真实TRACK，首音符同刻或更早缺TRACK则在该刻补1并原warn；保留后续、0/负/同刻原TRACK与全部BPM，空组不补，主组保持。原chart_validation.initialize_timing_group_tracks只对已展平有效type5缺覆盖的组幂等补齐，pack_chart先原域验证再补齐，浅复制事件列表不改调用者；Line/Arc/3DFlick容器算物件，其它语句载体不算。冻结副本仅移植本轮差异，保留原日志及非目标AST。语义变更后所有可信源双格式分代重转、既有缺源豁免保留，退出态白名单导入。
+
+源码 `src/spc_v0_chart_decoder.py`：`B47FE412DAC2F4536071284E884DBAB26B1F13CC4F957F50FC866FD276057A8F`，1569行。
+<!-- initialization-v1-end -->
+
+
+<!-- initialization-v1-spc_v0_chart_decoder.py-start -->
+## 非主组首音符TRACK初始化（2026-12-05）
+
+非主时间组初始化采用首实际物件规则：原文本解析在BPM/TRACK展平前检查真实TRACK，首音符同刻或更早缺TRACK则在该刻补1并原warn；保留后续、0/负/同刻原TRACK与全部BPM，空组不补，主组保持。原chart_validation.initialize_timing_group_tracks只对已展平有效type5缺覆盖的组幂等补齐，pack_chart先原域验证再补齐，浅复制事件列表不改调用者；Line/Arc/3DFlick容器算物件，其它语句载体不算。冻结副本仅移植本轮差异，保留原日志及非目标AST。语义变更后所有可信源双格式分代重转、既有缺源豁免保留，退出态白名单导入。
+
+源码 `src/spc_v0_chart_decoder.py`：`B47FE412DAC2F4536071284E884DBAB26B1F13CC4F957F50FC866FD276057A8F`，1569行。
+<!-- initialization-v1-spc_v0_chart_decoder.py-end -->
