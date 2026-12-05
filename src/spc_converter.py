@@ -22,6 +22,7 @@ from chart_packer import pack_chart  # noqa: E402
 from chart_validation import (  # noqa: E402
     ChartValidationError,
     validate_standard_chart,
+    initialize_timing_group_tracks,
 )
 from icp1_codec import decode as raw_decode  # noqa: E402
 from icp1_codec import encode as raw_encode  # noqa: E402
@@ -471,6 +472,7 @@ def convert_file(
         if chart.kind == "v1" and chart.raw is not None:
             data = raw_encode(chart.raw, target_key_value)
         else:
+            chart.standard = initialize_timing_group_tracks(chart.standard, warnings.append)
             data = bytes(pack_chart(chart.standard, target_key_value))
         _v1_roundtrip_check(
             data,

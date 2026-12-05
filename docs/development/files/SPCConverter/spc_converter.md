@@ -1,8 +1,8 @@
 # spc_converter.py
 
 > 源码：`SPCConverter/src/spc_converter.py`
-> SHA256：`3B7EC6DFCFEFE2CBC48190DE14B103F01F1531A79B8F4C38D962010EFA72B46F`
-> 代码行数：819
+> SHA256：`91130D3372EA842D820529CC58B9020C8DB68D1D7E1BB63470CDEED72BC514F7`
+> 代码行数：821
 
 ## 职责与本轮合同
 
@@ -46,3 +46,8 @@ Converter engine and CLI. Version 1.4.0; this change does not alter chart syntax
 ## 1.4.0版本合同
 
 统一GUI标题、CLI --version与构建器派生Windows FileVersion/ProductVersion为1.4.0。仅版本标识更新，不改解析或序列化。测试输出记录实际1.4.0冻结CLI哈希、源谱和输出摘要。
+
+
+## 2026-12-05 非主组TRACK初始化公共前端接线
+
+用户已单独批准该直接关联文件加入04范围。convert_file在V1非raw分支调用同一initialize_timing_group_tracks，随后打包与原_v1_roundtrip_check及最终notes/events报告消费同一补齐后标准载荷；原数量与语义断言保持。raw V1重加密分支和主组保持。该变更不改Mod/游戏校验、编码格式或降低回读标准；JSON输入/非主组缺覆盖才插入现有type5并原warnings报告。Tests已复现旧前端数量失败，原入口修订后校验通过，输出与提案逐SHA一致。
