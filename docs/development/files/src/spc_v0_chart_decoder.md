@@ -1,7 +1,7 @@
 # spc_v0_chart_decoder.py
 
 > 源码：`SPCConverter/src/spc_v0_chart_decoder.py`
-> SHA256：`8E5DA245246A39257C89A9598ABAE226E9D2FD65729E990D7040428EA487D0A2`
+> SHA256：`EEB5A7FF694821681DFB5F2C8C849FEBAE5E562B56A7B3354608A6137D097092`
 > 代码行数：1590
 
 ## Skynote 当前实现（2026-11-29）
@@ -38,3 +38,12 @@
 ## 2026-11-30 本轮变更
 
 交付前按仓库文本合同规范化换行并重新绑定源码SHA/行数，逻辑不变；此前各项结论保留，待最终构建与冻结输入核对。
+
+
+<!-- glow-v2-current-start -->
+## 本轮glow同代修订（2026-12-05）
+
+SETCOLOR参数显示名统一glow，语义代次glow-fill-alpha-v2。布尔位置、魔数、RGBA编码与line/skyarea目标编码保持，旧edgeglow位置参数仍接受并按同一新语义解释。glow关闭移除表面纹理/边光，Alpha覆写填充的绘制由同代Mod/编辑器负责；转换器不得仅重命名后宣称新视觉已验。必须从可信源重转游戏/Falsum两套，新输出持续禁3D；源谱/工具身份、成员SHA、缺源既有豁免与实际原生读取分别记录。
+
+- `src/spc_v0_chart_decoder.py`：`EEB5A7FF694821681DFB5F2C8C849FEBAE5E562B56A7B3354608A6137D097092`，1590行。
+<!-- glow-v2-current-end -->

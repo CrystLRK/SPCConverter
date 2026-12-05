@@ -38,7 +38,7 @@
   {
     "source": "src/spc_v0_chart_decoder.py",
     "document": "files/src/spc_v0_chart_decoder.md",
-    "sha256": "8E5DA245246A39257C89A9598ABAE226E9D2FD65729E990D7040428EA487D0A2",
+    "sha256": "EEB5A7FF694821681DFB5F2C8C849FEBAE5E562B56A7B3354608A6137D097092",
     "lines": 1590
   },
   {
@@ -50,8 +50,8 @@
   {
     "source": "src/spc_semantic.py",
     "document": "files/src/spc_semantic.md",
-    "sha256": "DDF95D6ACE4A0AEC53EF349F1B670F30F195E6D99B8558E2F6A0E2767DAE3B9C",
-    "lines": 583
+    "sha256": "DC8D696D31C5489080403CB0F9E5AEF91AF0FC734EA67DCE9D56EBAB3BDE442F",
+    "lines": 584
   },
   {
     "source": "src/automatic_ids.py",
