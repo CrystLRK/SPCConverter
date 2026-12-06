@@ -1,82 +1,48 @@
 # SPCConverter
 
-------
-
-**当前 main 分支版本：1.3.0**
-
-**当前 dev 分支版本：1.3.0**
-
-
-**[InFalsusExtension](https://github.com/CrystLRK/InFalsusExtension) 当前 main 分支版本：0.4.0，推荐配套版本：1.3.0**
-
-**[InFalsusExtension](https://github.com/CrystLRK/InFalsusExtension) 当前 dev 分支版本：0.4.0，推荐配套版本：1.3.0**
-
-------
-
-SPCConverter 是用于 *In Falsus* 的 Windows 自制歌曲导入与导出工具，适配 InFalsusExtension 的自制谱加载系统。
+SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusExtension) 的 Windows 自制歌曲导入、导出和曲库管理工具。本页适用于 **SPCConverter NEW 系列** 版本。
 
 ## 主要功能
 
-- 导入 In Falsus Studio 工程；
-- 导入 Falsum 歌曲包；
-- 将歌曲导入游戏内的现有曲包；
-- 将歌曲导出为独立歌曲文件夹；
-- 选择并编辑歌曲名称、作者、封面、音频、难度和背景；
-- 转换 SPC V0 明文、SPC V1 二进制及标准 JSON。
+- 单首或批量导入 In Falsus Studio 工程、Falsum 歌曲包和已有 `if` 的歌曲。
+- 导入 ZIP 曲包。每次处理一首歌曲，大曲包按实际可用磁盘空间处理。
+- 将歌曲导入游戏曲包，或导出为独立歌曲文件夹。
+- 管理曲包和歌曲，编辑多语言信息、音频、封面、预览、难度和背景。
+- 从“更多工具 → SPC 格式互转”在 SPC V0 明文、SPC V1 二进制和标准 JSON 之间转换。
 
 ## 使用要求
 
-- Windows 版 *In Falsus* 正式版；不支持 Demo 版；
-- 导入游戏前请完全退出游戏；
-- 游玩带扩展内容的自制谱时，需要安装与游戏版本匹配的
-  InFalsusExtension。
-- **导入结果使用 `Charts/` + `pack.json` + `if` 格式；本版本推荐配合
-  InFalsusExtension 0.4.0 使用。**
+- 安装 Windows 版 *In Falsus* 正式版和与游戏版本匹配的 InFalsusExtension。
+- 完整解压发行包，运行 `SPCConverterNEW.exe`，同时保留同目录的 `_internal`、`data` 和 `config_profiles.json`。
+- 导入游戏、编辑曲库或从备份恢复前，请完全退出游戏。
 
 ## 快速开始
 
-1. 完整解压 SPCConverter 发行包，不要单独移动 EXE；
-2. 双击 `SPCConverter.exe`；
-3. 选择“导入 InFalsus Studio 工程”或“导入 Falsum 歌曲包”；
-4. 选择工程文件夹、工程文件或歌曲包；
-5. 检查并修改自动填入的歌曲信息；
-6. 选择需要导入的难度和对应背景；
-7. 点击“导入游戏”；
-8. 完全退出并重新启动游戏。
+1. 启动工具，选择 Steam 正式版游戏目录。曲库为空时，先新建一个自制曲包。
+2. 点击“导入歌曲”，选择工程文件、ZIP、Falsum 文件或歌曲文件夹。多首歌曲使用“批量导入”，整包使用“导入曲包”。
+3. 检查歌曲信息和内部 ID，选择要导入的难度、资源与背景。
+4. 选择目标曲包后点击“导入”。只需要歌曲文件时，选择“独立导出”。
+5. 导入完成后重新启动游戏，在对应曲包中打开歌曲。
 
 ## 可导入的内容
 
-### In Falsus Studio
-
-- Studio 工程文件夹或 `infalsus.studio.json` 工程文件；
-- Studio 工程 ZIP 压缩包；
-
-### Falsum
-
-- `.falsum` 文件；
+- In Falsus Studio 工程文件夹、`infalsus.studio.json` 或工程 ZIP。
+- Falsum 的 `.falsum` 歌曲包。
+- 包含 `if`、谱面和素材的歌曲目录或 ZIP。
+- 可包含上述多种来源的曲包 ZIP。
 
 ## 支持的文件
 
-歌曲主音频和独立试听音频：
-
-- OGG；
-- WAV；
-- MP3。
-
-背景：
-
-- PNG；
-- JPG / JPEG；
-- WEBP；
-- MP4。
+- 歌曲和试听音频：OGG、WAV、MP3。
+- 背景：PNG、JPG / JPEG、WEBP、MP4。
 
 ## 导入行为
 
-- 会自动尝试定位 Steam 正式版中的自制谱目录；
-- 导入到游戏的 `Charts/` 目录，曲包使用 `pack.json`，歌曲使用 `if`；
-- 也可以手动创建或选择曲包；
-- 只导入本次勾选的难度；
-- 歌曲内部代号及由此生成的谱面文件名统一使用小写，显示名称和作者信息保留原文。
+- 游戏目录下使用 `Charts/` 存放曲库，曲包配置为 `pack.json`，歌曲配置为 `if`。
+- 新导入或替换的谱面使用 `内部ID + 难度槽号 + .spc`，保留内部 ID 的原有大小写。MIN、EVO、ULT、FBD 分别对应 `0`、`1`、`2`、`3`。例如，`mirairo_rider` 的 FBD 文件名为 `mirairo_rider3.spc`。
+- 只修改已有歌曲的内部 ID 时，原谱面文件名和引用照常使用，无需重打包。
+- 合并导入会按最终 `if` 回读新增及保留的谱面。已有难度校验失败时会提示歌曲和难度，保留原曲；可从可信源重新导入对应难度。
+- 编辑和覆盖会保留备份。在“更多工具 → 编辑记录与恢复”中查看和恢复。
 
 ## 许可证
 

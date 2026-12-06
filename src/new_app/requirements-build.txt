@@ -1,0 +1,11 @@
+PyInstaller==6.22.3
+Pillow==12.3.0
+mutagen==1.48.1
+UnityPy==1.25.4
+fmod-toolkit==0.1.3
+pyfmodex==0.7.2
+archspec==0.2.6
+astc-encoder-py==0.1.12
+etcpak==0.9.15
+texture2ddecoder==1.0.6
+psutil==7.2.2
