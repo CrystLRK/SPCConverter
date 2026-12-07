@@ -122,7 +122,7 @@ def fields(snapshot):
                 try:
                     shown = str(snapshot['folder'] / relative_mp4(value))
                 except ValueError:
-                    pass
+                    shown = '（无效的片头引用）'
             result.append({'page': 'resources', 'path': ('anomaly', slot),
                            'label': ('MIN','EVO','ULT','FBD')[slot] + ' 异象片头',
                            'kind': 'anomaly', 'initial': shown, 'original': value})

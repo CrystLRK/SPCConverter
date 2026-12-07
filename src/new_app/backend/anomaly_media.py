@@ -1,7 +1,9 @@
 """Optional MP4 metadata on the four existing difficulty slots of a song."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
+import os
 from pathlib import Path
 import re
 import shutil
@@ -41,11 +43,15 @@ def _reject_links(path: Path) -> None:
             raise ValueError("异象片头路径不能包含链接：" + str(component))
 
 
+@contextmanager
 def _open_mp4(path: Path):
     _reject_links(path)
     if path.suffix.lower() != ".mp4" or not path.is_file():
         raise ValueError("找不到可读的异象片头 MP4：" + str(path))
-    return path.open("rb")
+    with path.open("rb") as stream:
+        if os.fstat(stream.fileno()).st_size == 0:
+            raise ValueError("异象片头 MP4 文件为空：" + str(path))
+        yield stream
 
 
 def read_warnings(folder: Path, value: Any) -> dict[int, str]:

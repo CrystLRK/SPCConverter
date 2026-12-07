@@ -36,6 +36,33 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 - 歌曲和试听音频：OGG、WAV、MP3。
 - 背景：PNG、JPG / JPEG、WEBP、MP4。
 
+## InFalsusExtension 1.0.0 谱面与异象片头
+
+Windows 候选支持时间组透明度和仅重演时播放的 SCREEN。可用“SPC 格式互转”在 SPC V0、SPC V1 和 JSON 之间往返。新增效果需要 InFalsusExtension 1.0.0。
+
+在谱头写入 `#config ONLY_ANOMALY=true` 后，本谱面里的 SCREEN 效果只在游戏开启异象重演时播放。缺省或设置为 `false` 时，SCREEN 按原有规则播放。分组透明度使用 `scenecontrol(time_ms,alpha,groupId,durationMs,alphaByte)`，目标可以是主组 `0`、数字组或具名组。过渡时长以毫秒计，`alphaByte` 取 0–255，作为组内音符现有透明度的乘数。
+
+```text
+#config ONLY_ANOMALY=true
+chart(120,4)
+scenecontrol(1000,alpha,0,500,128)
+scenecontrol(1000,screen,chronophobia.cell,0.5,700)
+tap(1500,2,1)
+```
+
+自制谱异象片头在歌曲 `if` 的顶层用可选的 `anomaly` 字段配置。路径以歌曲文件夹为起点，媒体为 MP4。一条路径供全部难度共用。数组固定按 MIN、EVO、ULT、FBD 排列，用 `null` 留空。以下是两种写法的字段示例。
+
+```json
+{"anomaly":"videos/opening.mp4"}
+```
+
+```json
+{"anomaly":["videos/min.mp4",null,"videos/ult.mp4",null]}
+```
+
+- 使用“导入曲包”或“批量导入”载入已有 `if` 的歌曲，工具会随歌曲保留片头配置和包内文件。已安装的歌曲可在“编辑 → 资源”按难度选择或清空片头。
+- 片头路径无效、文件缺失或为空时，导入提示片头不可用，合法谱面仍可导入。可读但无法解码的文件由游戏播放时处理。重演开启时，缺失或无法播放片头的谱面仍会按重演设置播放符合条件的 SCREEN。
+
 ## 导入行为
 
 - 游戏目录下使用 `Charts/` 存放曲库，曲包配置为 `pack.json`，歌曲配置为 `if`。
