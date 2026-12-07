@@ -53,6 +53,7 @@ class SongPackageSpec:
     profile_config: Path | None = None
     overwrite: bool = False
     automatic_id: AutomaticSongId | None = None
+    anomaly: Path | list[Path | None] | None = None
 
 
 @dataclass

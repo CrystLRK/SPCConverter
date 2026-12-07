@@ -6,6 +6,7 @@ import math
 import shutil
 import uuid
 from automatic_ids import _configuration_json
+from anomaly_media import copy_source as copy_anomaly, expand_slots as anomaly_slots, relative_mp4
 from pack_adapter import read_pack
 from identity_contract import ordinal, base_name, valid_id, folder_name
 from edit_transaction import manifest, scores, publish, pending
@@ -111,6 +112,20 @@ def fields(snapshot):
                     p=snapshot['folder']/p;no_links(p);shown=str(p)
                 result.append({'page':'difficulties' if key!='background' else 'background','path':(key,slot),
                     'label':('MIN','EVO','ULT','FBD')[slot]+' '+label,'kind':kind,'initial':shown,'original':value})
+        try:
+            anomaly = anomaly_slots(raw.get('anomaly'))
+        except ValueError:
+            anomaly = [None] * 4
+        for slot, value in enumerate(anomaly):
+            shown = ''
+            if value is not None:
+                try:
+                    shown = str(snapshot['folder'] / relative_mp4(value))
+                except ValueError:
+                    pass
+            result.append({'page': 'resources', 'path': ('anomaly', slot),
+                           'label': ('MIN','EVO','ULT','FBD')[slot] + ' 异象片头',
+                           'kind': 'anomaly', 'initial': shown, 'original': value})
         for key, label, kind in [('song', '歌曲音频', 'audio'), ('jacket', '封面', 'image'),
                                   ('jacket_large', '封面大图', 'image'), ('jacket_small', '封面小图', 'image'),
                                   ('preview_audio', '预览音频', 'audio')]:
@@ -204,6 +219,12 @@ def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, ta
                 try: value = float(value)
                 except ValueError: raise ValueError('请填写预览秒数。') from None
                 if not math.isfinite(value) or value < 0: raise ValueError('请填写非负预览秒数。')
+            elif kind == 'anomaly':
+                value = copy_anomaly(Path(value), stage) if str(value).strip() else None
+                try:
+                    raw['anomaly'] = anomaly_slots(raw.get('anomaly'))
+                except ValueError:
+                    raw['anomaly'] = [None] * 4
             elif kind in ('chart', 'image', 'background', 'audio'):
                 if not str(value).strip(): value = None
                 else:

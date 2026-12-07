@@ -76,7 +76,7 @@ class ExistingWindow:
             variable = self.variables[field['path']][0] if field['path'] in self.variables else tk.StringVar(value=field['initial']); self.variables[field['path']] = (variable, field)
             ttk.Label(body, text=field['label'], wraplength=240).grid(row=row, column=0, sticky='w', padx=(0, 10), pady=4)
             ttk.Entry(body, textvariable=variable).grid(row=row, column=1, sticky='ew', pady=4)
-            if field['kind'] in ('chart', 'audio', 'image', 'background'):
+            if field['kind'] in ('chart', 'audio', 'image', 'background', 'anomaly'):
                 ttk.Button(body, text='选择', style='Compact.TButton', command=lambda v=variable, f=field:self.browse(v, f)).grid(row=row, column=2, padx=(8, 0))
                 ttk.Button(body, text='清空', style='Compact.TButton', command=lambda v=variable:v.set('')).grid(row=row, column=3, padx=(6, 0))
                 if field['kind'] in ('image', 'background'):
@@ -92,7 +92,8 @@ class ExistingWindow:
         if self.app.busy: return
         kinds = {'audio':[('音频', '*.wav *.ogg *.mp3 *.flac *.m4a')],
                  'chart':[('谱面', '*.spc *.json')], 'image':[('图片', '*.png *.jpg *.jpeg *.webp')],
-                 'background':[('背景', '*.png *.jpg *.jpeg *.webp *.mp4')]}
+                 'background':[('背景', '*.png *.jpg *.jpeg *.webp *.mp4')],
+                 'anomaly':[('异象片头', '*.mp4')]}
         chosen = filedialog.askopenfilename(parent=self.win, title='选择文件', filetypes=kinds[field['kind']] + [('全部文件','*.*')])
         if chosen: variable.set(chosen)
 

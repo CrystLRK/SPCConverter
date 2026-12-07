@@ -163,6 +163,8 @@ class BatchWindow:
                 self.win.after(0,self.next_source)
             if isinstance(item,NativeItem):
                 if item.warnings:messagebox.showwarning('已跳过难度',item.title+'\n'+'\n'.join(item.warnings),parent=self.win)
+                if item.media_warnings:
+                    messagebox.showwarning('异象片头不可用', item.title+'\n'+'\n'.join(item.media_warnings), parent=self.win)
                 confirmed(True)
             else:BackgroundWindow(self,item,candidates,confirmed)
         self.app.run_job('正在检查歌曲…',work,done)

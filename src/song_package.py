@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from anomaly_media import check_merge_targets, merge_slots, stage_sources
 from audio_resolution import detect_audio_format
 from config_profiles import (
     ProfileDefinition,
@@ -96,6 +97,7 @@ class SongPackageSpec:
     profile: str = CURRENT_PROFILE
     profile_config: Path | None = None
     overwrite: bool = False
+    anomaly: Path | list[Path | None] | None = None
 
 
 @dataclass
@@ -786,6 +788,13 @@ def _export_song(
             max(float(preview_end), float(spec.preview_start_seconds) + 0.1),
             profile=profile,
         )
+        if spec.anomaly is not None:
+            if config_file != "if":
+                raise ConversionError("异象片头需要输出歌曲 if 配置。")
+            anomaly_slots = ({item.slot for item in selected}
+                             if old_target.exists() and pack_folder is not None
+                             else set(range(4)))
+            config["anomaly"] = stage_sources(spec.anomaly, temp, anomaly_slots)
         (temp / config_file).write_text(
             json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8"
         )
@@ -827,6 +836,13 @@ def _export_song(
                 merge_stage, old_config, incoming_config,
                 {item.slot for item in selected}, chart_stems,
             )
+            if spec.anomaly is not None:
+                fresh_anomaly = incoming_config["anomaly"]
+                check_merge_targets(merge_stage, fresh_anomaly)
+                previous_anomaly = old_config.get("anomaly") if isinstance(old_config, dict) else None
+                merged_config["anomaly"] = merge_slots(
+                    previous_anomaly, fresh_anomaly, anomaly_slots,
+                )
             shutil.copytree(
                 temp,
                 merge_stage,
