@@ -246,7 +246,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     block_group: int | None = None     # 非 None 表示当前处于新式 timinggroup {...} 块
     block_end_token: str | None = None
     declared_block_groups: set[int] = set()
-    declared_numeric_groups: set[int] = {0}
+    declared_numeric_groups: set[int] = set()
     block_bpm_groups: set[int] = set()
     named_timing_groups: dict[str, int] = {}
     emitted_group_angles: dict[int, tuple[int, int]] = {}
@@ -259,6 +259,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     last_v1_skyarea_end: int | None = None
     last_v1_skyarea_group: int | None = None
     alpha_sources: list[tuple[Note, int | str, Decimal, int]] = []
+    hidegroup_sources: list[tuple[int, int]] = []
     anomaly_screen_seen = False
     scene_actions = []
 
@@ -1096,6 +1097,8 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                             target = int(group_token)
                         except ValueError:
                             target = group_token
+                        if target == 0:
+                            raise ValueError(f"第 {line_no} 行：alpha 不可指向主组 0")
                         try:
                             author_time = Decimal(note_arguments_list[0])
                         except InvalidOperation as exc:
@@ -1132,8 +1135,9 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                             )
                         group_id = int(note_arguments_list[2])
                         flag = int(note_arguments_list[3])
-                        if group_id < 0 or flag not in (0, 1):
-                            raise ValueError("hidegroup 的 groupId 必须 >=0，flag 必须为 0 或 1")
+                        if not 1 <= group_id <= TIMINGGROUP_ID_MASK or flag not in (0, 1):
+                            raise ValueError(f"第 {line_no} 行：hidegroup 需要显式非主组编号与 0 或 1 的 flag")
+                        hidegroup_sources.append((group_id, line_no))
                         note = Note(
                             index=note_count,
                             group_id=group_id,
@@ -1168,6 +1172,8 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         raise ValueError("hidegroup(timems,flag) 需要两个参数")
                     t = round_ms(note_arguments_list[0])
                     flag = int(note_arguments_list[1])
+                    if current_group <= 0:
+                        raise ValueError(f"第 {line_no} 行：hidegroup 不可作用于主组 0")
                     if flag not in (0, 1):
                         raise ValueError("hidegroup 的 flag 必须为 0 或 1")
                     note = Note(
@@ -1271,7 +1277,8 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         if not 0 <= current_group <= TIMINGGROUP_ID_MASK:
                             raise ValueError(
                                 f"第 {line_no} 行：timinggroup groupId 越界")
-                        declared_numeric_groups.add(current_group)
+                        if current_group > 0:
+                            declared_numeric_groups.add(current_group)
                         current_group_noinput = False
                         current_group_noclip = False
                         current_group_angle_x = 0
@@ -1396,6 +1403,10 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     if block_group is not None:
         closer = "groupend()" if block_end_token == "groupend()" else "}"
         raise ValueError(f"timinggroup({block_group}) 缺少闭合的 {closer}")
+
+    for group_id, line_no in hidegroup_sources:
+        if group_id not in declared_numeric_groups:
+            raise ValueError(f"第 {line_no} 行：hidegroup 引用未声明的数字 timinggroup {group_id}")
 
     for marker, target, _, line_no in alpha_sources:
         if isinstance(target, int):

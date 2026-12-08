@@ -19,9 +19,11 @@ TRACKMOVE_MAGIC = 0x54524B
 SHOWTEXT_MAGIC = 0x545854
 AUDIOOFFSET_MAGIC = 0x414F46
 SCENECONTROL_MAGIC = 0x53434E
+SCENE_HIDEGROUP = 2
 SCENE_SCREEN = 3
 SCENE_GROUP_ALPHA = 5
 SCENE_ANOMALY_SCREEN = 6
+HIDEGROUP_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_HIDEGROUP
 NORMAL_SCREEN_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_SCREEN
 GROUP_ALPHA_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_GROUP_ALPHA
 ANOMALY_SCREEN_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_ANOMALY_SCREEN
@@ -280,12 +282,18 @@ def _validate_event(event: Any, index: int) -> None:
 
 
 def validate_new_scene_controls(notes: list[dict[str, Any]]) -> None:
-    """Check SCN 5/6 at both the standard model and raw binary entry points."""
+    """Check grouped targets and SCN 5/6 in standard and binary inputs."""
     normal_screen = False
     anomaly_screen = False
     anomaly_declaration = False
     for index, note in enumerate(notes):
         flags = int(note.get("flags", 0)) & MASK32
+        if flags == HIDEGROUP_FLAGS:
+            path = f"notes[{index}]"
+            group = _integer(note.get("line"), f"{path}.line")
+            if not 1 <= group <= TIMING_GROUP_MASK:
+                _fail(f"{path}.line", "hidegroup 需要非主组编号")
+            continue
         if flags == NORMAL_SCREEN_FLAGS:
             normal_screen = normal_screen or int(note["type"]) == 3
             continue
@@ -313,8 +321,8 @@ def validate_new_scene_controls(notes: list[dict[str, Any]]) -> None:
             _fail(f"{path}.fractions", "SCN 5/6 需要可编码的 int32 分数对")
 
         if flags == GROUP_ALPHA_FLAGS:
-            if not 0 <= group <= TIMING_GROUP_MASK or end_ms != 0:
-                _fail(path, "alpha 需要逻辑时间组 ID 和固定为 0 的 End")
+            if not 1 <= group <= TIMING_GROUP_MASK or end_ms != 0:
+                _fail(path, "alpha 需要非主组编号和固定为 0 的 End")
             (alpha, alpha_den), (duration, duration_den), spare2, spare3 = pairs
             if (not 0 <= alpha <= 255 or alpha_den != 255 or duration < 0
                     or duration_den != 1 or spare2 != (0, 1) or spare3 != (0, 1)):
