@@ -200,7 +200,8 @@ def import_one(service, pack, item, target, expected, fail=None):
         with tempfile.TemporaryDirectory(prefix='.batch-if-', dir=service.backups if service.backups.is_dir() else None) as temp:
             prepared = item.prepare(Path(temp) / 'song')
             from batch_transaction import publish
-            return publish(service, target, prepared, guards, expected, fail=fail)
+            return publish(service, target, prepared, guards, expected,
+                           fail=fail, native_slots=set(item.slots))
     spec = item.spec(service.root, pack.folder.name, target.name)
     conflicts = find_chart_name_conflicts(service.root, item.identity, item.slots,
         ignore_folder=target, physical_names=physical_chart_names(spec, item.slots).values())

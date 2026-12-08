@@ -98,6 +98,7 @@ class SongPackageSpec:
     profile_config: Path | None = None
     overwrite: bool = False
     anomaly: Path | list[Path | None] | None = None
+    difficulty_style: list[dict[str, object] | None] | None = None
 
 
 @dataclass
@@ -581,7 +582,12 @@ def build_config(
         spec, chart_stems, background_names, audio_name,
         jacket_large_name, jacket_small_name, preview_end,
     )
-    return render_template(profile.template, context)
+    config = render_template(profile.template, context)
+    if spec.difficulty_style is not None:
+        if not isinstance(spec.difficulty_style, list) or len(spec.difficulty_style) != 4:
+            raise ConversionError("difficulty_style 需要四个槽位。")
+        merge_difficulty_style(config, {}, {"difficulty_style": spec.difficulty_style}, set(range(4)))
+    return config
 
 
 def _validate_export_spec(
@@ -836,6 +842,12 @@ def _export_song(
                 merge_stage, old_config, incoming_config,
                 {item.slot for item in selected}, chart_stems,
             )
+            if isinstance(old_config, dict):
+                style_edits = ({"difficulty_style": spec.difficulty_style}
+                               if spec.difficulty_style is not None else incoming_config)
+                merge_difficulty_style(
+                    merged_config, old_config, style_edits, {item.slot for item in selected},
+                )
             if spec.anomaly is not None:
                 fresh_anomaly = incoming_config["anomaly"]
                 check_merge_targets(merge_stage, fresh_anomaly)
@@ -1064,6 +1076,68 @@ _DIFFICULTY_ARRAY_KEYS = {
     "sp",
     "level_section_indicator",
 }
+
+
+def merge_difficulty_style(
+    result: dict[str, Any],
+    old: dict[str, Any],
+    incoming: dict[str, Any],
+    selected_slots: set[int],
+) -> None:
+    """Apply sparse edits to selected slots of the top-level if field."""
+    key = "difficulty_style"
+    previous = old.get(key)
+    edits = incoming.get(key)
+    if not isinstance(edits, list) or len(edits) != 4:
+        if key in old:
+            result[key] = previous
+        return
+
+    has_previous_slots = isinstance(previous, list) and len(previous) == 4
+    slots = list(previous) if has_previous_slots else [None] * 4
+    for slot in selected_slots:
+        patch = edits[slot]
+        if not isinstance(patch, dict):
+            continue
+        entry = dict(slots[slot]) if isinstance(slots[slot], dict) else {}
+        for field in ("name", "short_name", "color"):
+            if field not in patch:
+                continue
+            value = patch[field]
+            if value is None:
+                entry.pop(field, None)
+            elif field != "color" and isinstance(value, dict):
+                supported = ("sc", "tc", "en", "ja", "ko")
+                changes = {language.strip().lower(): text for language, text in value.items()
+                           if language.strip().lower() in supported}
+                if not changes:
+                    continue
+                old_value = entry.get(field)
+                if isinstance(old_value, dict):
+                    languages = {language: text for language, text in old_value.items()
+                                 if language.strip().lower() not in changes}
+                elif isinstance(old_value, str):
+                    languages = dict.fromkeys(supported, old_value)
+                else:
+                    languages = {}
+                for language, text in changes.items():
+                    if text is None:
+                        languages.pop(language, None)
+                    else:
+                        languages[language] = text
+                if languages:
+                    entry[field] = languages
+                else:
+                    entry.pop(field, None)
+            else:
+                entry[field] = value
+        slots[slot] = entry or None
+    if has_previous_slots or any(slot is not None for slot in slots):
+        result[key] = slots
+    elif key in old:
+        result[key] = previous
+    else:
+        result.pop(key, None)
 
 
 def _merge_song_config(
