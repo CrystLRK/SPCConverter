@@ -5,6 +5,7 @@ import math
 import re
 from pathlib import Path
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from enum import IntEnum
 
 from chart_validation import (ANOMALY_SCREEN_FLAGS, GROUP_ALPHA_FLAGS,
@@ -245,6 +246,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     block_group: int | None = None     # 非 None 表示当前处于新式 timinggroup {...} 块
     block_end_token: str | None = None
     declared_block_groups: set[int] = set()
+    declared_numeric_groups: set[int] = {0}
     block_bpm_groups: set[int] = set()
     named_timing_groups: dict[str, int] = {}
     emitted_group_angles: dict[int, tuple[int, int]] = {}
@@ -256,7 +258,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     explicit_showtext_ids: set[int] = set()
     last_v1_skyarea_end: int | None = None
     last_v1_skyarea_group: int | None = None
-    unresolved_alpha_groups: list[tuple[Note, str, int]] = []
+    alpha_sources: list[tuple[Note, int | str, Decimal, int]] = []
     anomaly_screen_seen = False
     scene_actions = []
 
@@ -1091,16 +1093,18 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         group_token = note_arguments_list[2]
                         duration, alpha = map(int, note_arguments_list[3:])
                         try:
-                            group_id = int(group_token)
+                            target = int(group_token)
                         except ValueError:
-                            group_id = None
+                            target = group_token
+                        try:
+                            author_time = Decimal(note_arguments_list[0])
+                        except InvalidOperation as exc:
+                            raise ValueError("alpha 时间必须是有效的毫秒数") from exc
                         marker = container_note(
-                            t, group_id if group_id is not None else 0,
-                            0, GROUP_ALPHA_FLAGS,
+                            t, 0, 0, GROUP_ALPHA_FLAGS,
                             [[alpha, 255], [duration, 1], [0, 1], [0, 1]],
                         )
-                        if group_id is None:
-                            unresolved_alpha_groups.append((marker, group_token, line_no))
+                        alpha_sources.append((marker, target, author_time, line_no))
                         continue
                     if mode_name == "trackdisplay":
                         if len(note_arguments_list) != 4:
@@ -1208,6 +1212,8 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                                 named_timing_groups[raw_group] = next_named_timing_group
                                 next_named_timing_group += 1
                             group_id = named_timing_groups[raw_group]
+                        else:
+                            declared_numeric_groups.add(group_id)
                         if not 1 <= group_id <= TIMINGGROUP_ID_MASK:
                             raise ValueError(
                                 f"第 {line_no} 行：timinggroup groupId 越界")
@@ -1265,6 +1271,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         if not 0 <= current_group <= TIMINGGROUP_ID_MASK:
                             raise ValueError(
                                 f"第 {line_no} 行：timinggroup groupId 越界")
+                        declared_numeric_groups.add(current_group)
                         current_group_noinput = False
                         current_group_noclip = False
                         current_group_angle_x = 0
@@ -1390,10 +1397,17 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
         closer = "groupend()" if block_end_token == "groupend()" else "}"
         raise ValueError(f"timinggroup({block_group}) 缺少闭合的 {closer}")
 
-    for marker, group_name, line_no in unresolved_alpha_groups:
-        if group_name not in named_timing_groups:
-            raise ValueError(f"第 {line_no} 行：alpha 引用未知 timinggroup {group_name!r}")
-        marker.group_id = named_timing_groups[group_name]
+    for marker, target, _, line_no in alpha_sources:
+        if isinstance(target, int):
+            if target not in declared_numeric_groups:
+                raise ValueError(
+                    f"第 {line_no} 行：alpha 引用未声明的数字 timinggroup {target}"
+                )
+            marker.group_id = target
+        else:
+            if target not in named_timing_groups:
+                raise ValueError(f"第 {line_no} 行：alpha 引用未知 timinggroup {target!r}")
+            marker.group_id = named_timing_groups[target]
     if only_anomaly and not anomaly_screen_seen:
         container_note(0, 0, 0, ANOMALY_SCREEN_FLAGS)
 
@@ -1533,6 +1547,22 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
             ordered_notes, lambda note: id(note) in screen_indices,
             lambda note: (note.time_ms, screen_indices[id(note)]),
         )
+    if alpha_sources:
+        # Keep the slots of every other record, including other Alpha targets.
+        # BMA may already have renumbered Note.index; use the physical source line.
+        author_order = {id(note): (time, line) for note, _, time, line in alpha_sources}
+        alpha_slots: dict[tuple[int, int], list[int]] = {}
+        for slot, note in enumerate(ordered_notes):
+            if note.flags == GROUP_ALPHA_FLAGS:
+                alpha_slots.setdefault((note.time_ms, note.group_id), []).append(slot)
+        for slots in alpha_slots.values():
+            if len(slots) > 1:
+                sequence = sorted(
+                    (ordered_notes[slot] for slot in slots),
+                    key=lambda note: author_order[id(note)],
+                )
+                for slot, note in zip(slots, sequence):
+                    ordered_notes[slot] = note
     for new_index, note in enumerate(ordered_notes):
         note.index = new_index
     for marker, target in markers:

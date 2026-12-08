@@ -42,6 +42,10 @@ Windows 候选支持时间组透明度和仅重演时播放的 SCREEN。可用�
 
 在谱头写入 `#config ONLY_ANOMALY=true` 后，本谱面里的 SCREEN 效果只在游戏开启异象重演时播放。缺省或设置为 `false` 时，SCREEN 按原有规则播放。分组透明度使用 `scenecontrol(time_ms,alpha,groupId,durationMs,alphaByte)`，目标可以是主组 `0`、数字组或具名组。过渡时长以毫秒计，`alphaByte` 取 0–255，作为组内音符现有透明度的乘数。
 
+除主组 `0` 外，Alpha 目标必须在同一份明文谱面中声明。可以引用后文声明的组。数字只匹配显式数字组，具名组使用声明的名称。同组命令按作者时间生效，作者时间相同时按明文出现顺序生效。不同作者时间折为同一整数毫秒时，仍保持原先后。
+
+Alpha 引用不含音符和组速的空组时，推荐用 `timinggroup(id) { ... }` 声明。兼容写法 `timinggroup(id)` 仍可正向转换，但若二进制中没有可供恢复的组信息，导出明文时会提示目标组缺少声明。请保留原明文谱面。
+
 ```text
 #config ONLY_ANOMALY=true
 chart(120,4)
