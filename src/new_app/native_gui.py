@@ -442,8 +442,20 @@ class ImportWindow:
         ttk.Button(buttons,text='采用图片',command=self.apply_candidate).pack(side='left');ttk.Button(buttons,text='本地图片',command=self.pick_image).pack(side='left',padx=6);ttk.Button(buttons,text='游戏背景',command=self.pick_native).pack(side='left');ttk.Button(buttons,text='游戏默认',command=self.default_background).pack(side='left',padx=6)
         ttk.Label(bg,textvariable=self.bg_text,wraplength=850).grid(row=2,column=0,columnspan=2,sticky='w',pady=(10,0));ttk.Checkbutton(bg,text='全部难度使用此背景',variable=self.override).grid(row=3,column=0,columnspan=2,sticky='w',pady=(6,0))
         actions=ttk.Frame(win,padding=(14,0,14,12));actions.grid(row=2,column=0,sticky='ew');ttk.Button(actions,text='取消',command=self.close).pack(side='left');self.folder_btn=ttk.Button(actions,text='独立导出',command=lambda:self.submit(True));self.folder_btn.pack(side='right',padx=(6,0));self.submit_btn=ttk.Button(actions,text='导入',style='Accent.TButton',command=self.submit);self.submit_btn.pack(side='right')
+        from extension_options import ExtensionOptions
+        self.extension = ExtensionOptions(book, win, self.extension_charts)
+        book.add(self.extension, text="扩展功能")
+        book.bind("<<NotebookTabChanged>>", self.refresh_extension, add="+")
         if candidates:self.bg_list.selection_set(0);self.preview_candidate()
         win.grab_set()
+
+    def extension_charts(self):
+        return {slot: self.diff_fields[slot]["chart"].get() for slot, include in self.slots.items()
+                if include.get() and self.diff_fields[slot]["chart"].get()}
+
+    def refresh_extension(self, _event=None):
+        if self.notebook.select() == str(self.extension):
+            self.extension.refresh_screens()
 
     def browse_path(self,var,kind,include=None):
         if self.app.busy:return
@@ -456,7 +468,7 @@ class ImportWindow:
     def snapshot(self):
         fields={key:var.get() for key,var in self.fields.items()}
         rows=[{'slot':slot,**{key:var.get() for key,var in self.diff_fields[slot].items()}} for slot,var in self.slots.items() if var.get()]
-        return read_import_edits(fields,rows)
+        return read_import_edits(fields, rows, self.extension.snapshot(self.extension_charts()))
 
     def preview_candidate(self,event=None):
         selected=self.bg_list.curselection()

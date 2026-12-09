@@ -6,6 +6,7 @@ import json,hashlib,math
 from studio_project import load_studio_source,StudioProject,find_chart_name_conflicts
 from falsum_project import load_falsum_project
 from automatic_ids import AutomaticSongId
+from extension_options import ExtensionEdits
 from song_package import DifficultyInput,export_song_package,export_song_folder,_normalized_song_spec,physical_chart_names
 
 @dataclass(frozen=True)
@@ -27,8 +28,9 @@ class ImportEdits:
     preview_start: float
     preview_end: float | None
     difficulties: tuple[DifficultyEdit, ...]
+    extension: ExtensionEdits | None = None
 
-def read_import_edits(fields,rows):
+def read_import_edits(fields,rows,extension=None):
     def file_value(value,label,required=False):
         text=str(value or '').strip()
         if not text:
@@ -58,7 +60,7 @@ def read_import_edits(fields,rows):
     return ImportEdits(str(fields['chart_designer']).strip(),str(fields['jacket_designer']).strip(),
         file_value(fields['audio'],'歌曲音频',True),file_value(fields['jacket_large'],'封面大图'),
         file_value(fields['jacket_small'],'封面小图'),file_value(fields['preview_audio'],'预览音频'),
-        start,end if end is not None and end>start else None,tuple(selected))
+        start,end if end is not None and end>start else None,tuple(selected),extension)
 
 @dataclass
 class Source:
@@ -120,7 +122,15 @@ def import_project(source: Source,service,pack,*,identity,title,artist,slots,bac
         spec.chart_designer=edits.chart_designer;spec.jacket_designer=edits.jacket_designer
         spec.audio=edits.audio;spec.jacket_large=edits.jacket_large;spec.jacket_small=edits.jacket_small
         spec.preview_audio=edits.preview_audio;spec.preview_start_seconds=edits.preview_start;spec.preview_end_seconds=edits.preview_end
-        spec.difficulties=[DifficultyInput(slot=row.slot,chart=row.chart,rating=row.rating,level_section_indicator=row.indicator,background=row.background) for row in edits.difficulties]
+        extension = edits.extension or ExtensionEdits()
+        spec.difficulties = [
+            DifficultyInput(slot=row.slot, chart=row.chart, rating=row.rating,
+                            level_section_indicator=row.indicator, background=row.background,
+                            only_anomaly=extension.screens.get(row.slot))
+            for row in edits.difficulties
+        ]
+        spec.difficulty_style = extension.style_slots()
+        spec.anomaly_edits = extension.videos or None
     if background is not None:
         if native_base is not None:verify_native(native_base,service.game_root,background)
     spec.background=background

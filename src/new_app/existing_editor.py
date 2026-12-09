@@ -183,7 +183,47 @@ def score_bytes(service, snap, new_id, choices, new_pack_id=None):
     return json.dumps(updated, ensure_ascii=False, indent=2).encode('utf-8')
 
 
-def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, target_pack=None):
+def _apply_extension_edits(stage, raw, extension):
+    from song_package import chart_reference, configured_chart_path, merge_difficulty_style
+    from spc_converter import convert_file, only_anomaly_enabled, read_source
+
+    charts = difficulty_values(raw, 'chart')
+    slots = {slot for slot, reference in enumerate(charts) if reference}
+    if extension.styles:
+        merge_difficulty_style(raw, raw, {'difficulty_style': extension.style_slots()}, slots)
+    if extension.videos:
+        videos = anomaly_slots(raw.get('anomaly'))
+        for slot, path in extension.videos.items():
+            if slot in slots:
+                videos[slot] = copy_anomaly(path, stage) if path is not None else None
+        raw['anomaly'] = videos
+
+    if not extension.screens:
+        return
+    for slot, enabled in extension.screens.items():
+        if slot not in slots:
+            continue
+        source, source_key = configured_chart_path(stage, charts[slot])
+        if only_anomaly_enabled(read_source(source, source_key)) == enabled:
+            continue
+        shared = any(other != slot and
+                     configured_chart_path(stage, charts[other])[0].resolve() == source.resolve()
+                     for other in slots)
+        if shared:
+            output = source.parent / f'ifce-screen-{uuid.uuid4().hex}-{slot}.spc'
+            target_key = output.name
+        else:
+            output, target_key = source, source_key
+        convert_file(source, 'v1', output=output, source_key=source_key, target_key=target_key,
+                     overwrite=not shared, copy_sidecars=True, only_anomaly=enabled)
+        if shared:
+            reference = chart_reference(output.relative_to(stage).as_posix())
+            charts[slot] = reference
+            raw['chart'] = charts
+
+
+def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, target_pack=None,
+         extension=None):
     service.require_write()
     new_id = valid_id(new_id)
     if pending(service): raise ValueError('请先恢复未完成的编辑。')
@@ -283,6 +323,8 @@ def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, ta
             if isinstance(chart, str): chart = [None, None, None, chart]
             if not isinstance(chart, list) or len(chart) != 4 or not any(chart):
                 raise ValueError('请至少保留一个谱面。')
+            if extension is not None:
+                _apply_extension_edits(stage, raw, extension)
             from song_package import validate_configured_charts
             validate_configured_charts(stage, raw)
             for required in ('name', 'composer', 'song'):

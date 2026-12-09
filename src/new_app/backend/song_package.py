@@ -740,6 +740,7 @@ def _export_song(
                 target_key=name,
                 overwrite=True,
                 copy_sidecars=True,
+                only_anomaly=item.only_anomaly,
             )
             chart_stems[item.slot] = stem_path.stem
             chart_paths.append(stem_path)
@@ -764,13 +765,18 @@ def _export_song(
             max(float(preview_end), float(spec.preview_start_seconds) + 0.1),
             profile=profile,
         )
-        if spec.anomaly is not None:
+        if spec.anomaly is not None or spec.anomaly_edits:
             if config_file != "if":
                 raise ConversionError("异象片头需要输出歌曲 if 配置。")
-            anomaly_slots = ({item.slot for item in selected}
-                             if old_target.exists() and pack_folder is not None
-                             else set(range(4)))
-            config["anomaly"] = stage_sources(spec.anomaly, temp, anomaly_slots)
+            selected_slots = {item.slot for item in selected}
+            if spec.anomaly_edits:
+                anomaly_slots = selected_slots.intersection(spec.anomaly_edits)
+                media = [spec.anomaly_edits.get(slot) for slot in range(4)]
+            else:
+                anomaly_slots = selected_slots if old_target.exists() and pack_folder is not None else set(range(4))
+                media = spec.anomaly
+            if anomaly_slots:
+                config["anomaly"] = stage_sources(media, temp, anomaly_slots)
         (temp / config_file).write_text(
             json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8"
         )
@@ -820,7 +826,7 @@ def _export_song(
                 merge_difficulty_style(
                     merged_config, old_config, style_edits, {item.slot for item in selected},
                 )
-            if spec.anomaly is not None:
+            if "anomaly" in incoming_config:
                 fresh_anomaly = incoming_config["anomaly"]
                 check_merge_targets(merge_stage, fresh_anomaly)
                 previous_anomaly = old_config.get("anomaly") if isinstance(old_config, dict) else None

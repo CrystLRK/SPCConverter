@@ -70,8 +70,19 @@ class ExistingWindow:
                 ttk.Entry(table,textvariable=controls['background'],width=16).grid(row=row,column=6,sticky='ew',padx=(0,6))
                 field=self.variables[('background',slot)][1]
                 ttk.Button(table,text='选择',style='Compact.TButton',command=lambda v=controls['background'],f=field:self.browse(v,f)).grid(row=row,column=7)
+        self.extension = None
+        if snapshot['kind'] == 'song':
+            from extension_options import ExtensionOptions
+            videos = [field['initial'] for field in descriptors if field['kind'] == 'anomaly']
+            self.extension = ExtensionOptions(book, win, self.extension_charts,
+                                              snapshot['raw'].get('difficulty_style'), videos)
+            book.add(self.extension, text='扩展功能')
+            book.bind('<<NotebookTabChanged>>', lambda _event:
+                      self.extension.refresh_screens() if book.select() == str(self.extension) else None,
+                      add='+')
         for field in descriptors:
-            if snapshot['kind']=='song' and field['page']=='difficulties':continue
+            if snapshot['kind'] == 'song' and (field['page'] == 'difficulties' or field['kind'] == 'anomaly'):
+                continue
             body = pages[field['page']]; row = counters[field['page']]; counters[field['page']] += 1
             variable = self.variables[field['path']][0] if field['path'] in self.variables else tk.StringVar(value=field['initial']); self.variables[field['path']] = (variable, field)
             ttk.Label(body, text=field['label'], wraplength=240).grid(row=row, column=0, sticky='w', padx=(0, 10), pady=4)
@@ -112,11 +123,20 @@ class ExistingWindow:
     def set_background(self, path, native=False):
         self.background_variable.set(str(path) if path else '')
 
+    def extension_charts(self):
+        return {slot: self.variables[('chart', slot)][0].get() for slot in range(4)
+                if self.variables[('chart', slot)][0].get()}
+
     def submit(self):
         if self.app.busy: return
         changes = {path:var.get() for path,(var,field) in self.variables.items() if var.get() != field['initial']}
         target_pack=self.pack_map[self.pack_var.get()] if self.pack_var is not None else None
-        arguments = (self.identity.get(), self.folder.get(), changes, target_pack)
+        try:
+            extension = self.extension.snapshot(self.extension_charts()) if self.extension else None
+        except ValueError as error:
+            messagebox.showerror('检查扩展功能', str(error), parent=self.win)
+            return
+        arguments = (self.identity.get(), self.folder.get(), changes, target_pack, extension)
         if not messagebox.askyesno('保存修改', '保存到「' + self.folder.get() + '」？', parent=self.win): return
         self.perform(arguments, {})
 
@@ -124,7 +144,9 @@ class ExistingWindow:
         self.save_button.configure(state='disabled')
         service = self.service
         def work():
-            try: return {'result':save(service, self.snapshot_data, *arguments[:3], choices=choices,target_pack=arguments[3])}
+            try:
+                return {'result': save(service, self.snapshot_data, *arguments[:3], choices=choices,
+                                       target_pack=arguments[3], extension=arguments[4])}
             except ScoreConflicts as error: return {'conflicts':error.conflicts}
         def done(value):
             if 'conflicts' in value:

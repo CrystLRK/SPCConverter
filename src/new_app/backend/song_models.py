@@ -16,6 +16,7 @@ class DifficultyInput:
     chart_designer: str = ""
     jacket_designer: str = ""
     background: Path | None = None
+    only_anomaly: bool | None = None
 
 
 @dataclass
@@ -55,6 +56,7 @@ class SongPackageSpec:
     automatic_id: AutomaticSongId | None = None
     anomaly: Path | list[Path | None] | None = None
     difficulty_style: list[dict[str, object] | None] | None = None
+    anomaly_edits: dict[int, Path | None] | None = None
 
 
 @dataclass
