@@ -741,6 +741,7 @@ def _export_song(
                 overwrite=True,
                 copy_sidecars=True,
                 only_anomaly=item.only_anomaly,
+                studio_sky_alpha=item.studio_sky_alpha,
             )
             chart_stems[item.slot] = stem_path.stem
             chart_paths.append(stem_path)

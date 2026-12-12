@@ -451,10 +451,14 @@ def convert_file(
     copy_sidecars: bool = True,
     scene_catalog: Path | None = None,
     only_anomaly: bool | None = None,
+    studio_sky_alpha: bool = False,
 ) -> ConvertResult:
     source = source.resolve()
     chart = read_source(source, source_key)
     actual_target = choose_target_format(chart.kind, target_format)
+    if studio_sky_alpha and chart.kind == "v0" and actual_target == "v1":
+        from setcolor_codec import fit_studio_sky_alpha
+        fit_studio_sky_alpha(chart.standard)
     if only_anomaly is not None:
         if actual_target != "v1":
             raise ConversionError("仅重演开关需要输出游戏用 SPC V1。")

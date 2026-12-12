@@ -7,6 +7,7 @@ import tempfile
 from contextlib import contextmanager
 from PIL import Image
 from import_service import load_source, backgrounds, verify_native
+from pack_library import load_studio_sky_alpha
 from identity_contract import ordinal, valid_id
 from library_service import no_links, digest
 from existing_editor import pack_guards
@@ -162,7 +163,9 @@ def locate(service, pack, item):
     return expected, None
 
 
-def import_one(service, pack, item, target, expected, fail=None):
+def import_one(service, pack, item, target, expected, fail=None, *, studio_sky_alpha=None):
+    if studio_sky_alpha is None:
+        studio_sky_alpha = load_studio_sky_alpha()
     if getattr(item,'_queued',False):
         queue=BatchQueue();origin=getattr(item,'origin',item.path)
         fresh=None
@@ -173,7 +176,7 @@ def import_one(service, pack, item, target, expected, fail=None):
             relative=getattr(item,'background_relative',None)
             fresh.background=(fresh.source.project.root/relative) if item.background is not None and relative is not None else item.background
             fresh.background_digest=item.background_digest
-            return import_one(service,pack,fresh,target,expected,fail)
+            return import_one(service,pack,fresh,target,expected,fail,studio_sky_alpha=studio_sky_alpha)
         finally:
             if fresh:
                 fresh.close()
@@ -203,6 +206,7 @@ def import_one(service, pack, item, target, expected, fail=None):
             return publish(service, target, prepared, guards, expected,
                            fail=fail, native_slots=set(item.slots))
     spec = item.spec(service.root, pack.folder.name, target.name)
+    item.source.apply_studio_sky_alpha(spec.difficulties, studio_sky_alpha)
     conflicts = find_chart_name_conflicts(service.root, item.identity, item.slots,
         ignore_folder=target, physical_names=physical_chart_names(spec, item.slots).values())
     if conflicts: raise ValueError('谱面文件名与其它歌曲冲突：' + str(conflicts[0]))

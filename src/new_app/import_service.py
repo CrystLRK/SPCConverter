@@ -7,6 +7,7 @@ from studio_project import load_studio_source,StudioProject,find_chart_name_conf
 from falsum_project import load_falsum_project
 from automatic_ids import AutomaticSongId
 from extension_options import ExtensionEdits
+from pack_library import load_studio_sky_alpha
 from song_package import DifficultyInput,export_song_package,export_song_folder,_normalized_song_spec,physical_chart_names
 
 @dataclass(frozen=True)
@@ -70,6 +71,17 @@ class Source:
     def close(self):
         if self.session is not None:self.session.close()
 
+    def apply_studio_sky_alpha(self, difficulties, enabled):
+        if self.kind != 'IFS+' or not enabled:
+            return
+        originals = {row.index: row.chart.resolve() for row in self.project.difficulties
+                     if row.chart is not None}
+        for difficulty in difficulties:
+            if difficulty.chart is not None:
+                difficulty.studio_sky_alpha = (
+                    originals.get(difficulty.slot) == difficulty.chart.resolve()
+                )
+
 def load_source(path: Path,audio_chooser=None):
     if path.suffix.casefold()=='.falsum' or path.is_dir() and not (path/'infalsus.studio.json').exists() and any(path.glob('*.falsum')):
         session=load_falsum_project(path,audio_chooser=audio_chooser)
@@ -131,6 +143,7 @@ def import_project(source: Source,service,pack,*,identity,title,artist,slots,bac
         ]
         spec.difficulty_style = extension.style_slots()
         spec.anomaly_edits = extension.videos or None
+    source.apply_studio_sky_alpha(spec.difficulties, load_studio_sky_alpha())
     if background is not None:
         if native_base is not None:verify_native(native_base,service.game_root,background)
     spec.background=background

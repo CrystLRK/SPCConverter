@@ -7,7 +7,8 @@ import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 from PIL import Image,ImageTk,ImageOps
 from ascii_log import ascii_text
-from pack_library import discover_game_installs,load_preferred_game_root,save_preferred_game_root
+from pack_library import (discover_game_installs, load_preferred_game_root, save_preferred_game_root,
+                          load_studio_sky_alpha, save_studio_sky_alpha)
 from song_package import DIFFICULTY_SLOTS
 from spc_converter import batch_convert
 from library_service import LibraryService,game_running
@@ -384,7 +385,28 @@ class App:
         self.run_job('正在读取工程与背景候选…',work,lambda value:ImportWindow(self,*value))
 
     def tools_menu(self):
-        menu=tk.Menu(self.root,tearoff=False);menu.add_command(label='SPC 格式互转…',command=lambda:ConverterWindow(self));menu.add_command(label='独立导出源工程…',command=self.pick_file);menu.add_separator();menu.add_command(label='编辑记录与恢复',command=self.edit_history);menu.add_command(label='恢复未完成编辑',command=self.recover_edits);menu.add_command(label='删除记录与恢复…',command=self.restore_dialog);menu.tk_popup(self.more_btn.winfo_rootx(),self.more_btn.winfo_rooty()+self.more_btn.winfo_height())
+        menu=tk.Menu(self.root,tearoff=False);menu.add_command(label='SPC 格式互转…',command=lambda:ConverterWindow(self));menu.add_command(label='独立导出源工程…',command=self.pick_file)
+        menu.add_command(label='设置…',command=self.converter_settings)
+        menu.add_separator();menu.add_command(label='编辑记录与恢复',command=self.edit_history);menu.add_command(label='恢复未完成编辑',command=self.recover_edits);menu.add_command(label='删除记录与恢复…',command=self.restore_dialog);menu.tk_popup(self.more_btn.winfo_rootx(),self.more_btn.winfo_rooty()+self.more_btn.winfo_height())
+
+    def converter_settings(self):
+        window = dialog(self.root, '设置', 520, 168)
+        enabled = tk.BooleanVar(master=window, value=load_studio_sky_alpha())
+        panel = ttk.Frame(window, padding=18)
+        panel.pack(fill='both', expand=True)
+        ttk.Checkbutton(panel, text='Studio+ 天空区透明度转换', variable=enabled).pack(anchor='w')
+        ttk.Label(panel, text='导入 Studio+ 工程到游戏时转换 SkyArea 的显式透明度。').pack(anchor='w', pady=(8, 16))
+
+        def save():
+            try:
+                save_studio_sky_alpha(enabled.get())
+            except OSError as error:
+                messagebox.showerror('设置保存失败', str(error), parent=window)
+                return
+            window.destroy()
+
+        ttk.Button(panel, text='保存', command=save).pack(side='right')
+        ttk.Button(panel, text='取消', command=window.destroy).pack(side='right', padx=(0, 8))
 
     def close(self):
         if self.busy:messagebox.showinfo('任务进行中','请等待任务完成。',parent=self.root);return

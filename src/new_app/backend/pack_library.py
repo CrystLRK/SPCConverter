@@ -175,12 +175,7 @@ def _settings_path(explicit: Path | None = None) -> Path:
 
 
 def load_preferred_game_root(explicit: Path | None = None) -> Path | None:
-    path = _settings_path(explicit)
-    try:
-        root = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError, TypeError):
-        return None
-    value = root.get("preferredGameRoot") if isinstance(root, dict) else None
+    value = _read_settings(_settings_path(explicit)).get("preferredGameRoot")
     if not isinstance(value, str) or not value.strip():
         return None
     try:
@@ -193,16 +188,29 @@ def save_preferred_game_root(
     game_root: Path,
     explicit: Path | None = None,
 ) -> None:
-    path = _settings_path(explicit)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    root: dict[str, Any] = {}
+    _write_setting(_settings_path(explicit), "preferredGameRoot", str(game_root.resolve()))
+
+
+def load_studio_sky_alpha(explicit: Path | None = None) -> bool:
+    return _read_settings(_settings_path(explicit)).get("studioSkyAlpha") is not False
+
+
+def save_studio_sky_alpha(enabled: bool, explicit: Path | None = None) -> None:
+    _write_setting(_settings_path(explicit), "studioSkyAlpha", enabled)
+
+
+def _read_settings(path: Path) -> dict[str, Any]:
     try:
-        existing = json.loads(path.read_text(encoding="utf-8-sig"))
-        if isinstance(existing, dict):
-            root.update(existing)
+        values = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError, TypeError):
-        pass
-    root["preferredGameRoot"] = str(game_root.resolve())
+        return {}
+    return values if isinstance(values, dict) else {}
+
+
+def _write_setting(path: Path, name: str, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    root = _read_settings(path)
+    root[name] = value
     temp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(

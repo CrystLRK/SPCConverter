@@ -133,13 +133,14 @@ def _validate_note(note: Any, index: int) -> None:
     note_type = _note_type(note, path)
     start_ms = _integer(note.get("timeMs"), f"{path}.timeMs")
     end_ms = _integer(note.get("endMs"), f"{path}.endMs")
-    if start_ms < 0:
+    flags = _integer(note.get("flags", 0), f"{path}.flags") & MASK32
+    color_marker = note_type == 3 and flags >> 8 == SETCOLOR_MAGIC
+    if start_ms < 0 and (not color_marker or start_ms < -(1 << 31)):
         _fail(f"{path}.timeMs", "不能为负数")
     if note_type != 3 and end_ms < start_ms:
         _fail(f"{path}.endMs", "不能早于 timeMs")
 
     fractions = _fractions(note.get("fractions"), f"{path}.fractions")
-    flags = _integer(note.get("flags", 0), f"{path}.flags") & MASK32
     line = _integer(note.get("line", 0), f"{path}.line")
 
     if note_type == 1 and flags & 0x04000000:
@@ -201,6 +202,14 @@ def _validate_note(note: Any, index: int) -> None:
             mode = flags & 0xFF
             if mode not in (0, 1):
                 _fail(f"{path}.flags", "setcolor mode 必须是 0 或 1")
+            if start_ms > SIGNED_INT_MAX:
+                _fail(f"{path}.timeMs", "setcolor 时间超出有符号整数范围")
+            pairs = note["fractions"]
+            if any(pair[1] != 1 for pair in pairs) or (
+                    pairs[0][0] not in (0, 1) or pairs[1][0] not in (0, 1, 2)
+                    or pairs[2][0] not in (0, 1, 2) or pairs[3][0] != 0
+                    or pairs[2][0] == 0 and pairs[1][0] != 0):
+                _fail(f"{path}.fractions", "setcolor 样式参数无效")
         elif magic == LINE_MAGIC:
             ease = flags & 0xFF
             if ease not in (0, 1, 2, 3, 4, 5, 6, 7):

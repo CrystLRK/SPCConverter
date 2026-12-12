@@ -467,7 +467,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                 "noinput": (1, 1),
                 "showtext": (2, 3),
                 "audiooffset": (1, 1),
-                "setcolor": (3, 5),
+                "setcolor": (3, 6),
                 "line": (12, 12),
                 "scenecontrol": (2, 9),
                 "hidegroup": (2, 2),
@@ -953,58 +953,18 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                     note_count += 1
                     parsed_notes.append(note)
                 case "setcolor":
-                    # setcolor(time, group, #RRGGBB[AA])
-                    # setcolor(time, group, #RRGGBB[AA], line|skyarea)
-                    # setcolor(time, group, #RRGGBB[AA], edgeGlow, line|skyarea)
-                    t = round_ms(note_arguments_list[0])
+                    from setcolor_codec import parse_style
+
+                    if not 3 <= len(note_arguments_list) <= 6:
+                        raise ValueError("setcolor 需要时间、颜色组和颜色")
+                    authored_time = float(note_arguments_list[0])
+                    t = round_ms(authored_time)
+                    if authored_time < 0 and t == 0:
+                        t = -1
                     sky_group = int(note_arguments_list[1])
                     if not 0 <= sky_group <= 0xFFFFFFFF:
-                        raise ValueError(
-                            f"第 {line_no} 行：setcolor groupId 越界")
-                    hex_text = note_arguments_list[2].strip().lstrip("#")
-                    edge_glow = 1
-                    mode = SETCOLOR_MODE_SKYAREA
-
-                    def parse_mode(text: str) -> int:
-                        value = str(text).strip().lower()
-                        if value == "skyarea":
-                            return SETCOLOR_MODE_SKYAREA
-                        if value == "line":
-                            return SETCOLOR_MODE_LINE
-                        raise ValueError(
-                            "setcolor mode 必须是 line 或 skyarea")
-
-                    if len(note_arguments_list) == 4:
-                        fourth = str(note_arguments_list[3]).strip().lower()
-                        if fourth in ("line", "skyarea"):
-                            mode = parse_mode(fourth)
-                        else:
-                            edge_text = fourth
-                            if edge_text in ("1", "true", "yes", "on"):
-                                edge_glow = 1
-                            elif edge_text in ("0", "false", "no", "off"):
-                                edge_glow = 0
-                            else:
-                                raise ValueError(
-                                    "setcolor 第四个参数必须是 edgeGlow 或 mode")
-                    elif len(note_arguments_list) == 5:
-                        edge_text = str(note_arguments_list[3]).strip().lower()
-                        if edge_text in ("1", "true", "yes", "on"):
-                            edge_glow = 1
-                        elif edge_text in ("0", "false", "no", "off"):
-                            edge_glow = 0
-                        else:
-                            raise ValueError(
-                                "setcolor edgeGlow 必须是 0/1 或 true/false")
-                        mode = parse_mode(note_arguments_list[4])
-                    if len(hex_text) == 6:
-                        hex_text += "FF"
-                    if len(hex_text) != 8:
-                        raise ValueError("setcolor 颜色必须是 #RRGGBB 或 #RRGGBBAA")
-                    try:
-                        rgba = int(hex_text, 16)
-                    except ValueError as exc:
-                        raise ValueError("setcolor 颜色包含非十六进制字符") from exc
+                        raise ValueError(f"第 {line_no} 行：setcolor groupId 越界")
+                    rgba, mode, pairs = parse_style(note_arguments_list[2], note_arguments_list[3:])
                     note = Note(
                         index=note_count,
                         group_id=sky_group,
@@ -1012,7 +972,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         track_id=4,
                         time_ms=t,
                         end_ms=rgba,
-                        fractions=[[edge_glow, 1], [0, 1], [0, 1], [0, 1]],
+                        fractions=pairs,
                         flags=(SETCOLOR_MAGIC << 8) | mode,
                     )
                     note_count += 1

@@ -17,6 +17,7 @@ class DifficultyInput:
     jacket_designer: str = ""
     background: Path | None = None
     only_anomaly: bool | None = None
+    studio_sky_alpha: bool = False
 
 
 @dataclass

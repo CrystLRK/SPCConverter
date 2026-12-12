@@ -103,6 +103,9 @@ def raw_to_standard(raw: dict) -> dict:
         frac = [list(scale_pair(n["cipher"][p], n["pairs"][2 * p], n["pairs"][2 * p + 1]))
                 for p in range(4)]
         flags = int(n["flags"])
+        start = int(n["start_ms"])
+        if t == 3 and flags >> 8 == 0x434F4C and start >= 0x80000000:
+            start -= 1 << 32
         raw_group = int(n["group"])
         timing_group_packed = (raw_group & ((1 << 64) - 1)) >> 32
         note = {
@@ -111,7 +114,7 @@ def raw_to_standard(raw: dict) -> dict:
                     if t in (1, 2, 4) else raw_group,
             "type": t,
             "track": side,
-            "timeMs": int(n["start_ms"]),
+            "timeMs": start,
             "endMs": int(n["end_ms"]),
             "fractions": frac,
         }

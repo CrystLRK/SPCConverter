@@ -150,6 +150,9 @@ def _note_semantic(note: dict[str, Any]) -> tuple:
         low = 0
     elif note_type == 3:
         magic = (flags >> 8) & 0xFFFFFF
+        if magic == SETCOLOR_MAGIC:
+            from setcolor_codec import canonical_style_pairs
+            fractions = canonical_style_pairs(fractions)
         if magic in (LINE_MAGIC, ARC_MAGIC, FLICK3D_MAGIC):
             low, timing_group, noinput_group, noclip_group = _split_group(raw_group)
         else:
@@ -369,18 +372,11 @@ def _v0_note_lines(note: dict[str, Any]) -> list[str]:
     if magic == AUDIOOFFSET_MAGIC:
         return [f"audiooffset({int(note['line'])})"]
     if magic == SETCOLOR_MAGIC:
+        from setcolor_codec import serialize_style
         rgba = int(note["endMs"]) & MASK32
-        color = f"#{rgba:08X}" if rgba & 0xFF != 0xFF else f"#{rgba >> 8:06X}"
-        edge = int(fractions[0][0]) != 0
         mode = flags & 0xFF
-        mode_text = ",line" if mode == 1 else ""
-        edge_text = "" if edge else ",0"
-        return [
-            f"setcolor({time_ms},{int(note['line'])},{color}"
-            + edge_text
-            + mode_text
-            + ")"
-        ]
+        style = serialize_style(rgba, mode, fractions)
+        return [f"setcolor({time_ms},{int(note['line'])},{style})"]
     if magic == LINE_MAGIC:
         start_x = int(fractions[0][0])
         start_y = int(fractions[1][0])
