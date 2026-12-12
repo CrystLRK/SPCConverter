@@ -53,6 +53,8 @@ class SongPackageSpec:
     profile_config: Path | None = None
     overwrite: bool = False
     automatic_id: AutomaticSongId | None = None
+    anomaly: Path | list[Path | None] | None = None
+    difficulty_style: list[dict[str, object] | None] | None = None
 
 
 @dataclass

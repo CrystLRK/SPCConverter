@@ -19,7 +19,15 @@ TRACKMOVE_MAGIC = 0x54524B
 SHOWTEXT_MAGIC = 0x545854
 AUDIOOFFSET_MAGIC = 0x414F46
 SCENECONTROL_MAGIC = 0x53434E
+SCENE_HIDEGROUP = 2
 SCENE_SCREEN = 3
+SCENE_GROUP_ALPHA = 5
+SCENE_ANOMALY_SCREEN = 6
+HIDEGROUP_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_HIDEGROUP
+NORMAL_SCREEN_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_SCREEN
+GROUP_ALPHA_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_GROUP_ALPHA
+ANOMALY_SCREEN_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_ANOMALY_SCREEN
+SIGNED_INT_MAX = (1 << 31) - 1
 SCREEN_EFFECT_IDS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
 SETCOLOR_MAGIC = 0x434F4C
 LINE_MAGIC = 0x4C494E
@@ -179,7 +187,8 @@ def _validate_note(note: Any, index: int) -> None:
                 _fail(f"{path}.flags", "trackmove ease 必须在 0..3")
         elif magic == SCENECONTROL_MAGIC:
             mode = flags & 0xFF
-            if mode not in (1, 2, SCENE_SCREEN, 4):
+            if mode not in (1, 2, SCENE_SCREEN, 4, SCENE_GROUP_ALPHA,
+                            SCENE_ANOMALY_SCREEN):
                 _fail(f"{path}.flags", "不支持的 scenecontrol mode")
             if mode == SCENE_SCREEN:
                 try:
@@ -284,6 +293,76 @@ def _validate_event(event: Any, index: int) -> None:
         _fail(f"{path}.type", f"不支持的 event type {event_type}")
 
 
+def validate_new_scene_controls(notes: list[dict[str, Any]]) -> None:
+    """Check grouped targets and SCN 5/6 in standard and binary inputs."""
+    normal_screen = False
+    anomaly_screen = False
+    anomaly_declaration = False
+    for index, note in enumerate(notes):
+        flags = int(note.get("flags", 0)) & MASK32
+        if flags == HIDEGROUP_FLAGS:
+            path = f"notes[{index}]"
+            group = _integer(note.get("line"), f"{path}.line")
+            if not 1 <= group <= TIMING_GROUP_MASK:
+                _fail(f"{path}.line", "hidegroup 需要非主组编号")
+            continue
+        if flags == NORMAL_SCREEN_FLAGS:
+            normal_screen = normal_screen or int(note["type"]) == 3
+            continue
+        if flags not in (GROUP_ALPHA_FLAGS, ANOMALY_SCREEN_FLAGS):
+            continue
+
+        path = f"notes[{index}]"
+        if int(note["type"]) != 3:
+            _fail(f"{path}.type", "SCN 5/6 必须使用 type 3 容器")
+        time_ms = _integer(note.get("timeMs"), f"{path}.timeMs")
+        end_ms = _integer(note.get("endMs"), f"{path}.endMs")
+        group = _integer(note.get("line"), f"{path}.line")
+        if _integer(note.get("track"), f"{path}.track") != 4:
+            _fail(f"{path}.track", "SCN 5/6 必须使用 Sky 层")
+        if not 0 <= time_ms <= SIGNED_INT_MAX:
+            _fail(f"{path}.timeMs", "SCN 5/6 时间超出非负 int32 范围")
+        pairs = tuple(
+            tuple(_integer(value, f"{path}.fractions[{i}][{j}]")
+                  for j, value in enumerate(pair))
+            for i, pair in enumerate(note["fractions"])
+        )
+        if any(not -SIGNED_INT_MAX - 1 <= n <= SIGNED_INT_MAX or
+               not -SIGNED_INT_MAX - 1 <= d <= SIGNED_INT_MAX or d == 0
+               for n, d in pairs):
+            _fail(f"{path}.fractions", "SCN 5/6 需要可编码的 int32 分数对")
+
+        if flags == GROUP_ALPHA_FLAGS:
+            if not 1 <= group <= TIMING_GROUP_MASK or end_ms != 0:
+                _fail(path, "alpha 需要非主组编号和固定为 0 的 End")
+            (alpha, alpha_den), (duration, duration_den), spare2, spare3 = pairs
+            if (not 0 <= alpha <= 255 or alpha_den != 255 or duration < 0
+                    or duration_den != 1 or spare2 != (0, 1) or spare3 != (0, 1)):
+                _fail(f"{path}.fractions", "alpha 载荷必须为 (alphaByte,255)、"
+                      "(durationMs,1) 及两个 (0,1)")
+            continue
+
+        if group == 0:
+            if time_ms != 0 or end_ms != 0 or pairs != ((0, 1),) * 4:
+                _fail(path, "ONLY_ANOMALY 空声明必须使用全零载荷")
+            if anomaly_declaration:
+                _fail(path, "ONLY_ANOMALY 空声明只能出现一次")
+            anomaly_declaration = True
+        else:
+            if not 0 < group <= MASK64 or not 0 <= end_ms <= SIGNED_INT_MAX:
+                _fail(path, "ONLY_ANOMALY SCREEN 组字段或过渡时间越界")
+            try:
+                validate_special_screen(group, end_ms, [n / d for n, d in pairs])
+            except ValueError as exc:
+                _fail(path, str(exc))
+            anomaly_screen = True
+
+    if normal_screen and (anomaly_screen or anomaly_declaration):
+        _fail("notes", "普通 SCREEN (SCN 3) 不能与 ONLY_ANOMALY (SCN 6) 混用")
+    if anomaly_declaration and anomaly_screen:
+        _fail("notes", "有 SCREEN 事件时不能同时写 ONLY_ANOMALY 空声明")
+
+
 def validate_standard_chart(
     obj: Mapping[str, Any],
 ) -> None:
@@ -304,6 +383,7 @@ def validate_standard_chart(
                 f"notes[{index}].index",
                 f"必须等于数组位置 {index}，得到 {note_index}",
             )
+    validate_new_scene_controls(notes)
     for index, event in enumerate(events):
         _validate_event(event, index)
         event_id = _integer(

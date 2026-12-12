@@ -5,9 +5,11 @@ import math
 import re
 from pathlib import Path
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from enum import IntEnum
 
-from chart_validation import ChartValidationError, validate_standard_chart
+from chart_validation import (ANOMALY_SCREEN_FLAGS, GROUP_ALPHA_FLAGS,
+                              ChartValidationError, validate_standard_chart)
 from special_screen import parse_arguments as parse_special_screen
 from scene_program import (SCENE_FLAGS, parse_action, read_json as read_scene_json,
                            sidecar_path as scene_sidecar_path, validate_source)
@@ -16,6 +18,7 @@ from lyric_statement import (
     parse_statement,
     strip_comment,
 )
+from spc_semantic import restore_anomaly_screen_order
 
 
 class NoteType(IntEnum):
@@ -244,6 +247,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     block_group: int | None = None     # 非 None 表示当前处于新式 timinggroup {...} 块
     block_end_token: str | None = None
     declared_block_groups: set[int] = set()
+    declared_numeric_groups: set[int] = set()
     block_bpm_groups: set[int] = set()
     named_timing_groups: dict[str, int] = {}
     emitted_group_angles: dict[int, tuple[int, int]] = {}
@@ -255,8 +259,9 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     explicit_showtext_ids: set[int] = set()
     last_v1_skyarea_end: int | None = None
     last_v1_skyarea_group: int | None = None
-    config_line_count = 0
-    seen_statement = False
+    alpha_sources: list[tuple[Note, int | str, Decimal, int]] = []
+    hidegroup_sources: list[tuple[int, int]] = []
+    anomaly_screen_seen = False
     scene_actions = []
 
     # 新式 timinggroup 的块级规则要求能区分空行/注释和真正的第一条语句。
@@ -309,11 +314,6 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
             ],
         )
 
-    effective_lines = [
-        line for raw in content.splitlines()
-        if (line := active_line(raw))
-    ]
-
     def split_top_level(text: str) -> list[str]:
         result: list[str] = []
         depth = 0
@@ -328,27 +328,34 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                 start = index + 1
         result.append(text[start:].strip())
         return result
-    first_active = effective_lines[0] if effective_lines else ""
-    enable_3d_skynote = False
-    chart_line_index = 0
-    if first_active.lower().startswith("#config"):
+    config_values: dict[str, bool] = {}
+    for chart_line_number, raw_line in enumerate(content.splitlines(), 1):
+        line = active_line(raw_line)
+        if not line:
+            continue
+        if not line.lower().startswith("#config"):
+            if line.startswith("chart("):
+                break
+            raise ValueError("Invalid SPC v0 chart file")
         config_match = re.fullmatch(
-            r"#config\s+enable_3d_skynote(?:\s+|\s*=\s*)(TRUE|FALSE)",
-            first_active,
+            r"#config\s+(enable_3d_skynote|only_anomaly)(\s+|\s*=\s*)(true|false)",
+            line,
             re.IGNORECASE,
         )
-        if config_match is None:
+        if config_match is None or (
+                config_match[1].lower() == "only_anomaly" and "=" not in config_match[2]):
             raise ValueError(
-                "谱头 #config 必须严格写成 "
-                "#config enable_3d_skynote TRUE/FALSE"
+                f"第 {chart_line_number} 行：谱头需要 "
+                "#config enable_3d_skynote TRUE/FALSE 或 #config ONLY_ANOMALY=true/false"
             )
-        enable_3d_skynote = (
-            config_match.group(1).upper() == "TRUE"
-        )
-        chart_line_index = 1
-    if (chart_line_index >= len(effective_lines) or
-            not effective_lines[chart_line_index].startswith("chart(")):
+        key = config_match[1].lower()
+        if key in config_values:
+            raise ValueError(f"第 {chart_line_number} 行：#config {key} 只能出现一次")
+        config_values[key] = config_match[3].lower() == "true"
+    else:
         raise ValueError("Invalid SPC v0 chart file")
+    enable_3d_skynote = config_values.get("enable_3d_skynote", False)
+    only_anomaly = config_values.get("only_anomaly", False)
 
     # Named timing groups are ordered by first appearance. Reserve a numeric
     # namespace above every explicit numeric group so names never collide.
@@ -386,17 +393,11 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
         if not line:
             continue
         if line.lower().startswith("#config"):
-            config_line_count += 1
-            if config_line_count > 1:
-                raise ValueError(
-                    f"第 {line_no} 行：#config 只能出现一次"
-                )
-            if seen_statement:
+            if line_no > chart_line_number:
                 raise ValueError(
                     f"第 {line_no} 行：#config 必须位于 chart(...) 之前"
                 )
             continue
-        seen_statement = True
         # text(...) is a standalone lyric statement persisted in a
         # <chart>.lyrics.json sidecar. It never becomes a gameplay note and
         # must not be rejected as an unknown statement by the note parser.
@@ -1086,6 +1087,29 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                                        SCENE_FLAGS)
                         scene_actions.append(action)
                         continue
+                    if mode_name == "alpha":
+                        if len(note_arguments_list) != 5:
+                            raise ValueError(
+                                "scenecontrol(t,alpha,groupId,durationMs,alphaByte) 需要五个参数"
+                            )
+                        group_token = note_arguments_list[2]
+                        duration, alpha = map(int, note_arguments_list[3:])
+                        try:
+                            target = int(group_token)
+                        except ValueError:
+                            target = group_token
+                        if target == 0:
+                            raise ValueError(f"第 {line_no} 行：alpha 不可指向主组 0")
+                        try:
+                            author_time = Decimal(note_arguments_list[0])
+                        except InvalidOperation as exc:
+                            raise ValueError("alpha 时间必须是有效的毫秒数") from exc
+                        marker = container_note(
+                            t, 0, 0, GROUP_ALPHA_FLAGS,
+                            [[alpha, 255], [duration, 1], [0, 1], [0, 1]],
+                        )
+                        alpha_sources.append((marker, target, author_time, line_no))
+                        continue
                     if mode_name == "trackdisplay":
                         if len(note_arguments_list) != 4:
                             raise ValueError(
@@ -1112,8 +1136,9 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                             )
                         group_id = int(note_arguments_list[2])
                         flag = int(note_arguments_list[3])
-                        if group_id < 0 or flag not in (0, 1):
-                            raise ValueError("hidegroup 的 groupId 必须 >=0，flag 必须为 0 或 1")
+                        if not 1 <= group_id <= TIMINGGROUP_ID_MASK or flag not in (0, 1):
+                            raise ValueError(f"第 {line_no} 行：hidegroup 需要显式非主组编号与 0 或 1 的 flag")
+                        hidegroup_sources.append((group_id, line_no))
                         note = Note(
                             index=note_count,
                             group_id=group_id,
@@ -1127,6 +1152,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                     elif mode_name == "screen":
                         packed, pairs, duration = parse_special_screen(
                             note_arguments_list, round_ms)
+                        anomaly_screen_seen = only_anomaly
                         note = Note(
                             index=note_count,
                             group_id=packed,
@@ -1135,7 +1161,8 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                             time_ms=t,
                             end_ms=duration,
                             fractions=pairs,
-                            flags=(SCENECONTROL_MAGIC << 8) | SCENE_SCREEN,
+                            flags=(ANOMALY_SCREEN_FLAGS if only_anomaly else
+                                   (SCENECONTROL_MAGIC << 8) | SCENE_SCREEN),
                         )
                     else:
                         raise ValueError(f"未知 scenecontrol mode: {mode_name}")
@@ -1146,6 +1173,8 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         raise ValueError("hidegroup(timems,flag) 需要两个参数")
                     t = round_ms(note_arguments_list[0])
                     flag = int(note_arguments_list[1])
+                    if current_group <= 0:
+                        raise ValueError(f"第 {line_no} 行：hidegroup 不可作用于主组 0")
                     if flag not in (0, 1):
                         raise ValueError("hidegroup 的 flag 必须为 0 或 1")
                     note = Note(
@@ -1209,6 +1238,8 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                                 named_timing_groups[raw_group] = next_named_timing_group
                                 next_named_timing_group += 1
                             group_id = named_timing_groups[raw_group]
+                        else:
+                            declared_numeric_groups.add(group_id)
                         if not 1 <= group_id <= TIMINGGROUP_ID_MASK:
                             raise ValueError(
                                 f"第 {line_no} 行：timinggroup groupId 越界")
@@ -1266,6 +1297,8 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         if not 0 <= current_group <= TIMINGGROUP_ID_MASK:
                             raise ValueError(
                                 f"第 {line_no} 行：timinggroup groupId 越界")
+                        if current_group > 0:
+                            declared_numeric_groups.add(current_group)
                         current_group_noinput = False
                         current_group_noclip = False
                         current_group_angle_x = 0
@@ -1391,6 +1424,24 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
         closer = "groupend()" if block_end_token == "groupend()" else "}"
         raise ValueError(f"timinggroup({block_group}) 缺少闭合的 {closer}")
 
+    for group_id, line_no in hidegroup_sources:
+        if group_id not in declared_numeric_groups:
+            raise ValueError(f"第 {line_no} 行：hidegroup 引用未声明的数字 timinggroup {group_id}")
+
+    for marker, target, _, line_no in alpha_sources:
+        if isinstance(target, int):
+            if target not in declared_numeric_groups:
+                raise ValueError(
+                    f"第 {line_no} 行：alpha 引用未声明的数字 timinggroup {target}"
+                )
+            marker.group_id = target
+        else:
+            if target not in named_timing_groups:
+                raise ValueError(f"第 {line_no} 行：alpha 引用未知 timinggroup {target!r}")
+            marker.group_id = named_timing_groups[target]
+    if only_anomaly and not anomaly_screen_seen:
+        container_note(0, 0, 0, ANOMALY_SCREEN_FLAGS)
+
     # L1 硬校验：timinggroup 内的 track()/bpm() 只允许产生 type5，
     # 任何落到全局 type0/1/2 的事件都是越界，直接报错。
     for event in parsed_events:
@@ -1465,19 +1516,24 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
         )
         event_count += 1
 
-    # 排列顺序：全部音符严格按时间升序（同时间保持书写顺序）。
+    # 原排序以时间、End、作者 index 为键。mode 6 会在最终分配
+    # index 之前恢复其同刻槽位的作者顺序。
     # 游戏运行时按时间顺序消费谱面记录，滚动解码状态也随数组顺序推进；
     # 任何时间乱序都会让乱序点之后的音符解出垃圾字段（In Libertas 导出
     # 时同样会强制按时间排序，这里必须保持一致）。
-    ordered_notes = sorted(
-        parsed_notes,
-        key=lambda note: (note.time_ms, note.end_ms, note.index),
-    )
-    for new_index, note in enumerate(ordered_notes):
-        note.index = new_index
+    def note_key(note: Note) -> tuple[int, int, int]:
+        return note.time_ms, note.end_ms, note.index
 
+    ordered_notes = sorted(parsed_notes, key=note_key)
+    if anomaly_screen_seen:
+        screen_indices = {
+            id(note): note.index for note in parsed_notes
+            if note.flags == ANOMALY_SCREEN_FLAGS
+        }
+    markers: list[tuple[Note, Note]] = []
     if any(note.is_bombarea for note in ordered_notes):
-        markers: list[tuple[Note, Note]] = []
+        for index, note in enumerate(ordered_notes):
+            note.index = index
         for note in ordered_notes:
             if not note.is_bombarea:
                 continue
@@ -1495,17 +1551,34 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
             )
             markers.append((marker, note))
             parsed_notes.append(marker)
-        ordered_notes = sorted(
-            parsed_notes,
-            key=lambda note: (note.time_ms, note.end_ms, note.index),
+        ordered_notes = sorted(parsed_notes, key=note_key)
+    if anomaly_screen_seen:
+        restore_anomaly_screen_order(
+            ordered_notes, lambda note: id(note) in screen_indices,
+            lambda note: (note.time_ms, screen_indices[id(note)]),
         )
-        for new_index, note in enumerate(ordered_notes):
-            note.index = new_index
-        for marker, target in markers:
-            # The descriptor is inserted into the same chronological stream,
-            # so its target id is only stable after the final reindex.
-            marker.group_id = target.index
-            marker.end_ms = target.index
+    if alpha_sources:
+        # Keep the slots of every other record, including other Alpha targets.
+        # BMA may already have renumbered Note.index; use the physical source line.
+        author_order = {id(note): (time, line) for note, _, time, line in alpha_sources}
+        alpha_slots: dict[tuple[int, int], list[int]] = {}
+        for slot, note in enumerate(ordered_notes):
+            if note.flags == GROUP_ALPHA_FLAGS:
+                alpha_slots.setdefault((note.time_ms, note.group_id), []).append(slot)
+        for slots in alpha_slots.values():
+            if len(slots) > 1:
+                sequence = sorted(
+                    (ordered_notes[slot] for slot in slots),
+                    key=lambda note: author_order[id(note)],
+                )
+                for slot, note in zip(slots, sequence):
+                    ordered_notes[slot] = note
+    for new_index, note in enumerate(ordered_notes):
+        note.index = new_index
+    for marker, target in markers:
+        # The target id is only stable after the final reindex.
+        marker.group_id = target.index
+        marker.end_ms = target.index
 
     # noinput 迁移：把 noinput(group) 落到对应 skyarea 自身的 flags 上。
     # flags 里同时合成 ease 位（打包器对“有 flags 的音符”是整体写回 field5）。
