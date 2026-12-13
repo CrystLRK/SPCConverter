@@ -14,7 +14,8 @@ from spc_converter import batch_convert
 from library_service import LibraryService,game_running
 from import_service import load_source,backgrounds,native_backgrounds,import_project,read_import_edits
 
-TITLE='SPCConverter NEW 2.0.0'
+VERSION='2.1.0'
+TITLE=f'SPCConverter NEW {VERSION}'
 COLORS={'background':'#14171d','surface':'#1c2027','line':'#343b48','text':'#edf2fa','muted':'#aab8cb','accent':'#79b3ff','accent_soft':'#22324a','hover':'#293341','disabled':'#222833','disabled_text':'#8290a4','danger':'#ff97a3'}
 
 def preview(label,path,size,owner,attribute):
@@ -80,7 +81,7 @@ class App:
         root.columnconfigure(0,weight=1);root.rowconfigure(2,weight=1)
         header=ttk.Frame(root,padding=(20,15));header.grid(row=0,column=0,sticky='ew');header.columnconfigure(0,weight=1)
         ttk.Label(header,text='SPCConverter NEW',style='Title.TLabel').grid(row=0,column=0,sticky='w')
-        ttk.Label(header,text='2.0.0',style='Muted.TLabel').grid(row=1,column=0,sticky='w')
+        ttk.Label(header,text=VERSION,style='Muted.TLabel').grid(row=1,column=0,sticky='w')
         self.import_btn=ttk.Button(header,text='导入歌曲 ▾',style='Accent.TButton',command=self.import_menu);self.import_btn.grid(row=0,column=1,rowspan=2,padx=(8,6))
         self.more_btn=ttk.Button(header,text='更多工具 ▾',command=self.tools_menu);self.more_btn.grid(row=0,column=2,rowspan=2)
         loc=ttk.Frame(root,padding=(20,0,20,12));loc.grid(row=1,column=0,sticky='ew');loc.columnconfigure(1,weight=1)
