@@ -528,7 +528,7 @@ def serialize_v0_semantic(obj: dict[str, Any]) -> str:
 
     groups: dict[int, list[dict[str, Any]]] = {}
     group_modes: dict[int, tuple[bool, bool]] = {}
-    group_angles: dict[int, tuple[int, int]] = {}
+    group_angles: dict[int, tuple[int, int, int, int]] = {}
     global_notes: list[dict[str, Any]] = []
     for note in notes:
         note_type = int(note["type"])
@@ -540,6 +540,8 @@ def serialize_v0_semantic(obj: dict[str, Any]) -> str:
                 group_angles[group] = (
                     int(note["fractions"][0][0]),
                     int(note["fractions"][1][0]),
+                    int(note["fractions"][2][0]),
+                    int(note["fractions"][3][0]),
                 )
                 continue
             if magic not in (
@@ -572,14 +574,18 @@ def serialize_v0_semantic(obj: dict[str, Any]) -> str:
     for note in global_notes:
         lines.extend(_v0_note_lines(note))
 
-    for group in sorted(set(groups) | set(group_speeds)):
+    for group in sorted(set(groups) | set(group_speeds) | set(group_angles)):
         noinput, noclip = group_modes.get(group, (False, False))
         option = ""
         if noclip:
             option = ",noclip=true"
         elif noinput:
             option = ",noinput=true"
-        angle_x, angle_y = group_angles.get(group, (0, 0))
+        angle_x, angle_y, no_shadow, ignore_mirror = group_angles.get(group, (0, 0, 0, 0))
+        if no_shadow:
+            option += ",noshadow=true"
+        if ignore_mirror:
+            option += ",ignoremirror=true"
         if angle_x:
             option += f",anglex({angle_x})"
         if angle_y:

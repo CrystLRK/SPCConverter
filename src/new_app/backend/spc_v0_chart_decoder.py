@@ -253,6 +253,8 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     block_bpm_groups: set[int] = set()
     named_timing_groups: dict[str, int] = {}
     emitted_group_angles: dict[int, tuple[int, int]] = {}
+    group_options: dict[int, tuple[bool, bool]] = {}
+    group_markers: dict[int, Note] = {}
     group_timeline_inputs: list[tuple[int, int, str, float, int]] = []
     source_order = 0
     audiooffset_seen = False
@@ -303,7 +305,12 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                     f"timinggroup({group_id}) 的 anglex/angley 重复定义不一致")
             return
         emitted_group_angles[group_id] = current
-        container_note(
+        # A compatible timinggroupangles declaration can follow a flags-only header.
+        if group_id in group_markers:
+            group_markers[group_id].fractions[:2] = [[angle_x, 1], [angle_y, 1]]
+            return
+        shadow, mirror = group_options.get(group_id, (False, False))
+        group_markers[group_id] = container_note(
             0,
             group_id,
             0,
@@ -311,8 +318,8 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
             fractions=[
                 [angle_x, 1],
                 [angle_y, 1],
-                [0, 1],
-                [0, 1],
+                [int(shadow), 1],
+                [int(mirror), 1],
             ],
         )
 
@@ -1240,8 +1247,16 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         noclip = False
                         angle_x = 0
                         angle_y = 0
+                        switches = {}
                         for raw_option in note_arguments_list[1:]:
                             option = raw_option.replace(" ", "").lower()
+                            flag = re.fullmatch(r"(noshadow|ignoremirror)(?:=(true|false|0|1))?", option)
+                            if flag:
+                                key, value = flag.groups()
+                                if key in switches:
+                                    raise ValueError(f"第 {line_no} 行：重复的时间组选项 {key}")
+                                switches[key] = value not in ("false", "0")
+                                continue
                             if option == "noinput":
                                 noinput = True
                                 continue
@@ -1280,8 +1295,15 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         current_group_noclip = noclip
                         current_group_angle_x = angle_x
                         current_group_angle_y = angle_y
+                        previous = group_options.get(group_id, (False, False))
+                        flags = (switches.get("noshadow", previous[0]), switches.get("ignoremirror", previous[1]))
+                        if group_options.setdefault(group_id, flags) != flags:
+                            raise ValueError(f"第 {line_no} 行：时间组 {group_id} 的 noshadow/ignoremirror 重复定义不一致")
                         if angle_x or angle_y:
                             emit_group_angles(group_id, angle_x, angle_y)
+                        elif any(flags) and group_id not in group_markers:
+                            emit_group_angles(group_id, 0, 0)
+                            del emitted_group_angles[group_id]
                         block_group = group_id
                         block_end_token = "}" if "{" in line else "groupend()"
                     elif note_arguments_list and note_arguments_list[0] != "":

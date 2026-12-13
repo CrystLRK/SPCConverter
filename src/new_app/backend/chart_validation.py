@@ -267,6 +267,9 @@ def _validate_note(note: Any, index: int) -> None:
                 _fail(f"{path}.line", "timinggroup angle group 必须在 1..掩码范围")
             if note.get("timeMs") != 0 or note.get("endMs") != 0:
                 _fail(path, "timinggroup angle 元数据时间必须为 0")
+            for slot, name in ((2, "noshadow"), (3, "ignoremirror")):
+                if tuple(note["fractions"][slot]) not in ((0, 1), (1, 1)):
+                    _fail(f"{path}.fractions[{slot}]", f"{name} 必须为 0/1 或 1/1")
             for pair_index, name in enumerate(("anglex", "angley")):
                 if fractions[pair_index].denominator != 1:
                     _fail(
@@ -398,8 +401,13 @@ def validate_standard_chart(
         _fail("notes", "必须是数组")
     if not isinstance(events, list):
         _fail("events", "必须是数组")
+    group_records = {}
     for index, note in enumerate(notes):
         _validate_note(note, index)
+        if note["type"] == 3 and (int(note.get("flags", 0)) >> 8) & 0xFFFFFF == TIMINGGROUP_ANGLE_MAGIC:
+            value = note["fractions"]
+            if group_records.setdefault(note["line"], value) != value:
+                _fail(f"notes[{index}]", "同一时间组的角度或开关冲突")
         note_index = _integer(
             note.get("index"), f"notes[{index}].index")
         if note_index != index:
