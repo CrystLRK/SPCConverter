@@ -316,6 +316,14 @@ def _v0_note_lines(note: dict[str, Any]) -> list[str]:
     fractions = note.get("fractions", [])
     flags = _effective_flags(note)
 
+    if note_type in (1, 2) and flags & 0x10000000:
+        center, denominator = fractions[0]
+        width = fractions[2][0]
+        if note_type == 2:
+            duration = int(note["endMs"]) - time_ms
+            return [f"hold_f({time_ms},{center},{width},{denominator},{duration})"]
+        name = "bomb_f" if flags & BOMB_FLAG else "tap_f"
+        return [f"{name}({time_ms},{width},{center},{denominator})"]
     if note_type == 1:
         if flags & SKYNOTE_FLAG:
             center = _fraction(fractions[0])
@@ -441,6 +449,9 @@ def _v0_note_lines(note: dict[str, Any]) -> list[str]:
         ]
     if magic == SCENECONTROL_MAGIC:
         mode = flags & 0xFF
+        if mode == 7:
+            target = ("all", "score", "song", "clear", "combo")[int(fractions[1][0])]
+            return [f"scenecontrol({time_ms},huddisplay,{fractions[2][0]},{fractions[0][0]},{target})"]
         if mode == SCENE_TRACKDISPLAY:
             alpha = int(fractions[0][0])
             return [

@@ -45,6 +45,8 @@ class EventType(IntEnum):
     LANE = 3
 
 # 新增语句用的标记位（游戏本体在同类型音符上不会读取这些位）
+FREE_GROUND_FLAG = 0x10000000
+HUD_TARGETS = ("all", "score", "song", "clear", "combo")
 BOMB_FLAG = 0x8000        # tap 上的地雷标记
 SKYNOTE_FLAG = 0x04000000  # 独立天空点击音符，运行期编译成单记录 Tap
 NOINPUT_FLAG = 0x8000     # skyarea 上的“仅渲染”标记（新表示：落在 note.flags；打包器整体写回 field5）
@@ -457,6 +459,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
             argument_counts = {
                 "chart": (2, 2),
                 "tap": (3, 3),
+                "tap_f": (4, 4), "bomb_f": (4, 4), "hold_f": (5, 5),
                 "bomb": (3, 3),
                 "hold": (4, 4),
         "flick": (5, 7),
@@ -511,6 +514,23 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                 case "groupend":
                     raise ValueError(
                         f"第 {line_no} 行：groupend() 必须单独闭合 timinggroup")
+                case "tap_f" | "bomb_f" | "hold_f" as kind:
+                    start = round_ms(note_arguments_list[0])
+                    a, b, denominator = map(int, note_arguments_list[1:4])
+                    hold = kind == "hold_f"
+                    center, width = (a, b) if hold else (b, a)
+                    duration = round_ms(note_arguments_list[4]) if hold else 0
+                    if width <= 0 or denominator <= 0 or duration < 0:
+                        raise ValueError(f"{kind} 宽度与分母须为正，持续时间不能为负")
+                    note = Note(
+                        index=note_count, group_id=0,
+                        note_type=NoteType.HOLD if hold else NoteType.TAP,
+                        track_id=1, time_ms=start, end_ms=start + duration,
+                        fractions=[[center, denominator], [center, denominator],
+                                   [width, denominator], [width, denominator]],
+                        flags=FREE_GROUND_FLAG | (BOMB_FLAG if kind == "bomb_f" else 0))
+                    parsed_notes.append(note)
+                    note_count += 1
                 case "tap":
                     tap_time = round_ms(note_arguments_list[0])
                     tap_width = int(note_arguments_list[1])
@@ -1070,7 +1090,19 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         )
                         alpha_sources.append((marker, target, author_time, line_no))
                         continue
-                    if mode_name == "trackdisplay":
+                    if mode_name == "huddisplay":
+                        if len(note_arguments_list) not in (4, 5):
+                            raise ValueError("huddisplay 需要 durationMs,alpha[,target]")
+                        duration = round_ms(note_arguments_list[2])
+                        alpha = int(note_arguments_list[3])
+                        target = note_arguments_list[4].strip().lower() if len(note_arguments_list) == 5 else "all"
+                        if target not in HUD_TARGETS or not 0 <= duration <= 2147483647 or not 0 <= alpha <= 255:
+                            raise ValueError("huddisplay 需要非负时长、0..255 和 all/score/song/clear/combo")
+                        note = Note(index=note_count, group_id=0, note_type=NoteType.TRACKMOVE,
+                                    track_id=4, time_ms=t, end_ms=0,
+                                    fractions=[[alpha, 255], [HUD_TARGETS.index(target), 1], [duration, 1], [0, 1]],
+                                    flags=(SCENECONTROL_MAGIC << 8) | 7)
+                    elif mode_name == "trackdisplay":
                         if len(note_arguments_list) != 4:
                             raise ValueError(
                                 "scenecontrol(...,trackdisplay,durationMs,alpha) 需要四个参数"

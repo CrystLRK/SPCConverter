@@ -142,7 +142,16 @@ def _validate_note(note: Any, index: int) -> None:
     flags = _integer(note.get("flags", 0), f"{path}.flags") & MASK32
     line = _integer(note.get("line", 0), f"{path}.line")
 
-    if note_type == 1 and flags & 0x04000000:
+    if note_type in (1, 2) and flags & 0x10000000:
+        allowed = (0x10000000, 0x10008000) if note_type == 1 else (0x10000000,)
+        center, end_center, width, end_width = note["fractions"]
+        if (flags not in allowed or note.get("track") != 1 or (note_type == 1 and end_ms != start_ms)
+                or center != end_center or width != end_width or center[1] != width[1]
+                or width[0] <= 0 or width[1] <= 0 or end_ms > 2147483647
+                or not -2147483648 <= center[0] <= 2147483647
+                or max(width) > 2147483647):
+            _fail(path, "自由地键需要一致的中心、正宽度和正分母")
+    elif note_type == 1 and flags & 0x04000000:
         if flags not in (0x04000000, 0x0C000000):
             _fail(f"{path}.flags", "skynote 不能混用其它音符标记")
         if end_ms != start_ms or _integer(note.get("track"), f"{path}.track") != 4:
@@ -188,8 +197,14 @@ def _validate_note(note: Any, index: int) -> None:
         elif magic == SCENECONTROL_MAGIC:
             mode = flags & 0xFF
             if mode not in (1, 2, SCENE_SCREEN, 4, SCENE_GROUP_ALPHA,
-                            SCENE_ANOMALY_SCREEN):
+                            SCENE_ANOMALY_SCREEN, 7):
                 _fail(f"{path}.flags", "不支持的 scenecontrol mode")
+            if mode == 7:
+                (alpha, den), (target, unit), (duration, one), *spare = note["fractions"]
+                if (not 0 <= alpha <= 255 or den != 255 or not 0 <= target <= 4
+                        or unit != 1 or any(tuple(x) != (0, 1) for x in spare)
+                        or end_ms != 0 or not 0 <= duration <= 2147483647 or one != 1 or line != 0 or note.get("track") != 4):
+                    _fail(path, "无效的 huddisplay 参数")
             if mode == SCENE_SCREEN:
                 try:
                     validate_special_screen(
