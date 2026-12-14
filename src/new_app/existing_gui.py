@@ -1,5 +1,6 @@
 """Native editing forms for existing custom-library objects."""
 from pathlib import Path
+from PIL import Image, ImageTk
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from existing_editor import fields, save
@@ -45,6 +46,9 @@ class ExistingWindow:
             from local_wheel import LocalWheel
             self.wheels.append(LocalWheel(canvas,body))
             book.add(wrapper, text=label); pages[key] = body; counters[key] = 0; self.canvases.append(canvas)
+        self.crops = {}
+        self.crop_buttons = {}
+        self.crop_traces = []
         descriptors=fields(snapshot)
         if snapshot['kind']=='song':
             table=pages['difficulties'];table.columnconfigure(1,weight=0);table.columnconfigure(2,weight=2);table.columnconfigure(6,weight=2)
@@ -91,9 +95,19 @@ class ExistingWindow:
                 ttk.Button(body, text='选择', style='Compact.TButton', command=lambda v=variable, f=field:self.browse(v, f)).grid(row=row, column=2, padx=(8, 0))
                 ttk.Button(body, text='清空', style='Compact.TButton', command=lambda v=variable:v.set('')).grid(row=row, column=3, padx=(6, 0))
                 if field['kind'] in ('image', 'background'):
-                    ttk.Button(body, text='预览', style='Compact.TButton', command=lambda v=variable:self.preview(v)).grid(row=row, column=4, padx=(6, 0))
+                    ttk.Button(body, text='预览', style='Compact.TButton', command=lambda v=variable,f=field:self.preview(v,f)).grid(row=row, column=4, padx=(6, 0))
+                if field['path'][0] == 'visuals':
+                    path = field['path']
+                    button = ttk.Button(body, text='裁剪', style='Compact.TButton',
+                                        command=lambda p=path: self.crop(p))
+                    button.grid(row=row, column=5, padx=(6, 0))
+                    self.crop_buttons[path] = button
+                    trace = variable.trace_add('write', lambda *_args, p=path: self.drop_crop(p))
+                    self.crop_traces.append((variable, trace))
                 if field['kind'] == 'background':
                     ttk.Button(body, text='游戏背景', style='Compact.TButton', command=lambda v=variable:self.native_background(v)).grid(row=row, column=5, padx=(6, 0))
+        if self.crop_traces:
+            win.bind('<Destroy>', self.release_crops, add='+')
         actions = ttk.Frame(win, padding=(16, 0, 16, 16)); actions.grid(row=2, column=0, sticky='ew')
         ttk.Button(actions, text='取消', command=self.close).pack(side='left')
         self.save_button = ttk.Button(actions, text='保存', style='Accent.TButton', command=self.submit); self.save_button.pack(side='right')
@@ -108,11 +122,54 @@ class ExistingWindow:
         chosen = filedialog.askopenfilename(parent=self.win, title='选择文件', filetypes=kinds[field['kind']] + [('全部文件','*.*')])
         if chosen: variable.set(chosen)
 
-    def preview(self, variable):
+    def release_crops(self, event):
+        if event.widget is self.win:
+            for var, token in self.crop_traces:
+                var.trace_remove('write', token)
+            self.crop_traces.clear()
+            self.crops.clear()
+
+    def drop_crop(self, path):
+        self.crops.pop(path, None)
+        self.crop_buttons[path].configure(text='裁剪')
+
+    def crop(self, path):
+        if self.app.busy: return
+        from pack_crop_dialog import PackCropDialog
+        value = self.variables[path][0].get()
+        if not value:
+            value = filedialog.askopenfilename(parent=self.win, title='选择裁剪源图',
+                filetypes=[('图片','*.png *.jpg *.jpeg *.webp'), ('全部文件','*.*')])
+        if not value: return
+        targets = {p: self.variables[p][1] for p in self.crop_buttons}
+        try:
+            PackCropDialog(self.win, Path(value), path, targets, self.crops, self.apply_crops)
+        except (OSError, ValueError, Image.DecompressionBombError) as error:
+            messagebox.showerror('无法读取图片', str(error), parent=self.win)
+
+    def apply_crops(self, updates):
+        for path, spec in updates.items():
+            self.variables[path][0].set(str(spec.source))
+            self.crops[path] = spec
+            self.crop_buttons[path].configure(text='已裁剪')
+
+    def preview(self, variable, field):
         from native_gui import dialog, preview
         win = dialog(self.win, '图片预览', 760, 520); win.rowconfigure(0, weight=1)
         label = ttk.Label(win, anchor='center'); label.grid(row=0, column=0, sticky='nsew', padx=15, pady=15)
-        preview(label, Path(variable.get()) if variable.get() else None, (710, 440), win, '_preview')
+        spec = self.crops.get(field['path'])
+        if spec is None:
+            preview(label, Path(variable.get()) if variable.get() else None, (710, 440), win, '_preview')
+            return
+        from pack_crop import load_source, render
+        try:
+            source, _ = load_source(spec.source, spec.fingerprint, thumbnail=True)
+            result = render(source, field['path'][1], spec.frame, spec.shaped, 708)
+            win._preview = ImageTk.PhotoImage(result, master=win)
+            label.configure(image=win._preview)
+        except (OSError, ValueError, Image.DecompressionBombError) as error:
+            win.destroy()
+            messagebox.showerror('无法预览图片', str(error), parent=self.win)
 
     def native_background(self, variable):
         if self.app.busy: return
@@ -130,6 +187,7 @@ class ExistingWindow:
     def submit(self):
         if self.app.busy: return
         changes = {path:var.get() for path,(var,field) in self.variables.items() if var.get() != field['initial']}
+        changes.update(self.crops)
         target_pack=self.pack_map[self.pack_var.get()] if self.pack_var is not None else None
         try:
             extension = self.extension.snapshot(self.extension_charts()) if self.extension else None

@@ -8,6 +8,7 @@ import uuid
 from automatic_ids import _configuration_json
 from anomaly_media import copy_source as copy_anomaly, expand_slots as anomaly_slots, relative_mp4
 from pack_adapter import read_pack
+from pack_crop import Crop, save_crop
 from identity_contract import ordinal, base_name, valid_id, folder_name
 from edit_transaction import manifest, scores, publish, pending
 from library_service import no_links, digest
@@ -265,6 +266,14 @@ def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, ta
                     raw['anomaly'] = anomaly_slots(raw.get('anomaly'))
                 except ValueError:
                     raw['anomaly'] = [None] * 4
+            elif isinstance(value, Crop):
+                if snap['kind'] != 'pack' or path[0] != 'visuals' or path[1] not in VISUALS:
+                    raise ValueError('裁剪只适用于曲包图片。')
+                name = 'edited_' + uuid.uuid4().hex + '.png'
+                save_crop(value, path[1], stage / name)
+                if digest(value.source) != value.fingerprint:
+                    raise ValueError('源图已变更，请重新选择并裁剪。')
+                value = name
             elif kind in ('chart', 'image', 'background', 'audio'):
                 if not str(value).strip(): value = None
                 else:
