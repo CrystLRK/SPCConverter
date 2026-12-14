@@ -22,6 +22,7 @@ from chart_packer import pack_chart  # noqa: E402
 from chart_validation import (  # noqa: E402
     ChartValidationError,
     validate_standard_chart,
+    initialize_timing_group_tracks,
 )
 from icp1_codec import decode as raw_decode  # noqa: E402
 from icp1_codec import encode as raw_encode  # noqa: E402
@@ -40,9 +41,8 @@ from lyric_statement import (  # noqa: E402
 )
 
 
-VERSION = "1.3.0"
-FormatName = Literal["v0", "v1", "json"]
-TargetFormat = Literal["auto", "v0", "v1", "json"]
+VERSION = "1.4.0"
+from conversion_models import (FormatName, TargetFormat, ConversionError, SourceChart, ConvertResult)
 
 FORMAT_NAMES: dict[str, str] = {
     "v0": "SPC V0 明文",
@@ -57,30 +57,10 @@ KEY_COMMENT_RE = re.compile(
 )
 
 
-class ConversionError(RuntimeError):
-    pass
 
 
-@dataclass
-class SourceChart:
-    path: Path
-    kind: FormatName
-    standard: dict
-    raw: dict | None = None
-    embedded_key: str | None = None
 
 
-@dataclass
-class ConvertResult:
-    source: Path
-    output: Path
-    source_format: str
-    target_format: str
-    source_key: str | None
-    target_key: str | None
-    notes: int
-    events: int
-    warnings: list[str] = field(default_factory=list)
 
 
 def _configure_console() -> None:
@@ -492,6 +472,7 @@ def convert_file(
         if chart.kind == "v1" and chart.raw is not None:
             data = raw_encode(chart.raw, target_key_value)
         else:
+            chart.standard = initialize_timing_group_tracks(chart.standard, warnings.append)
             data = bytes(pack_chart(chart.standard, target_key_value))
         _v1_roundtrip_check(
             data,

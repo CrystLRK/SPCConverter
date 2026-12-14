@@ -16,6 +16,9 @@ class DifficultyInput:
     chart_designer: str = ""
     jacket_designer: str = ""
     background: Path | None = None
+    only_anomaly: bool | None = None
+    studio_sky_alpha: bool = False
+    constant: float | None = None
 
 
 @dataclass
@@ -53,6 +56,9 @@ class SongPackageSpec:
     profile_config: Path | None = None
     overwrite: bool = False
     automatic_id: AutomaticSongId | None = None
+    anomaly: Path | list[Path | None] | None = None
+    difficulty_style: list[dict[str, object] | None] | None = None
+    anomaly_edits: dict[int, Path | None] | None = None
 
 
 @dataclass

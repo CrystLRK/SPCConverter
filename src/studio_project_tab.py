@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from gui import SLOT_LABEL, SongPackageTab
+from automatic_ids import AutomaticSongId
 from pack_library import (
     DEFAULT_PACK_FOLDER,
     DEFAULT_PACK_ID,
@@ -19,6 +20,8 @@ from pack_library import (
 from song_package import (
     ConversionError,
     export_song_folder,
+    _normalized_song_spec,
+    physical_chart_names,
     export_song_package,
 )
 from spc_converter import executable_dir, read_source
@@ -445,6 +448,8 @@ class StudioProjectTab(SongPackageTab):
     def _on_destroy(self, event: tk.Event) -> None:
         if event.widget is self:
             self._ui_destroyed = True
+            self._automatic_id = None
+            self._automatic_id_error = None
             self._replace_source_session(None)
 
     def load_project(self) -> None:
@@ -461,6 +466,8 @@ class StudioProjectTab(SongPackageTab):
             self._apply_project(project)
         except Exception as exc:
             self.studio_project = None
+            self._automatic_id = None
+            self._automatic_id_error = None
             self._replace_source_session(None)
             self.project_status.set(f"加载失败：{exc}")
             self.log(f'[ERROR] {self.project_kind} project load failed: {exc}')
@@ -480,7 +487,11 @@ class StudioProjectTab(SongPackageTab):
         )
         self.vars["song_title"].set(project.title)
         self.vars["artist"].set(project.artist)
+        self._automatic_id = project.automatic_id
+        self._automatic_id_error = project.automatic_id_error
         self.vars["internal_code"].set(
+            project.automatic_id.value if project.automatic_id is not None else
+            "" if project.automatic_id_error else
             project.source_code_hint or infer_internal_code(project.title)
         )
         self.vars["audio"].set(str(project.audio))
@@ -530,12 +541,19 @@ class StudioProjectTab(SongPackageTab):
     def _update_code_hint(self) -> None:
         variable = self.vars["internal_code"]
         raw = variable.get()
+        if self._automatic_id is not None:
+            if self._automatic_id.matches(raw):
+                self.code_hint.configure(text="")
+                return
+            self._automatic_id = None
+        if raw:
+            self._automatic_id_error = None
         lowered = raw.lower()
         if raw != lowered:
             variable.set(lowered)
         text = lowered.strip()
         if not text:
-            self.code_hint.configure(text="必须填写内部代号")
+            self.code_hint.configure(text=self._automatic_id_error or "必须填写内部代号")
             return
         try:
             validate_internal_code(text)
@@ -548,7 +566,13 @@ class StudioProjectTab(SongPackageTab):
         project = self.studio_project
         if project is None:
             raise ConversionError(f"请先加载 {self.project_kind} 工程")
-        code = validate_internal_code(self.vars["internal_code"].get())
+        raw_code = self.vars["internal_code"].get()
+        automatic = self._automatic_id
+        if automatic is not None and automatic.matches(raw_code):
+            code = automatic.value
+        else:
+            automatic = None
+            code = validate_internal_code(raw_code)
         included = [
             slot
             for slot, row in enumerate(self.diffs)
@@ -559,6 +583,7 @@ class StudioProjectTab(SongPackageTab):
             output_root,
             pack_folder_name=pack_folder_name,
             included_slots=included,
+            automatic_id=automatic,
         )
         title = self.vars["song_title"].get().strip()
         audio_text = self.vars["audio"].get().strip()
@@ -648,7 +673,6 @@ class StudioProjectTab(SongPackageTab):
                 confirmation_pack = pack
                 output_root = pack.folder.parent
                 pack_name = pack.folder.name
-                target_folder = pack.folder / self.vars["internal_code"].get().strip()
                 exporter = export_song_package
             elif mode == "folder":
                 output_root = Path(
@@ -657,13 +681,12 @@ class StudioProjectTab(SongPackageTab):
                     / self.standalone_folder_name
                 )
                 pack_name = "User Charts"
-                target_folder = (
-                    output_root / self.vars["internal_code"].get().strip()
-                )
                 exporter = export_song_folder
             else:
                 raise ConversionError("未知导出模式")
-            spec = self._edited_spec(output_root, pack_name)
+            spec = _normalized_song_spec(self._edited_spec(output_root, pack_name))
+            target_folder = (pack.folder if mode == "game" else output_root) / spec.folder_name
+            output_names = physical_chart_names(spec, self._importable_slots(spec))
             conflict_root = Path(
                 self.vars["output_root"].get().strip() or output_root
             )
@@ -672,6 +695,7 @@ class StudioProjectTab(SongPackageTab):
                 spec.chart_id,
                 self._importable_slots(spec),
                 ignore_folder=target_folder,
+                physical_names=output_names.values(),
             )
             if conflicts:
                 details = "\n".join(str(path) for path in conflicts[:12])
@@ -680,9 +704,9 @@ class StudioProjectTab(SongPackageTab):
                 )
             if mode == "game":
                 overwrite_conflicts = [
-                    target_folder / f"{spec.chart_id}{slot}.spc"
-                    for slot in self._importable_slots(spec)
-                    if (target_folder / f"{spec.chart_id}{slot}.spc").is_file()
+                    target_folder / name
+                    for name in output_names.values()
+                    if (target_folder / name).is_file()
                 ]
         except Exception as exc:
             self.log(f'[ERROR] {exc}')

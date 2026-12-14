@@ -58,7 +58,7 @@ for _p in (str(_ROOT), str(_TOOLS)):
 
 from spc_v0_chart_decoder import read_spc_v0_chart  # noqa: E402  明文 → JSON（既有实现）
 from chart_packer import pack_chart                 # noqa: E402  JSON → 二进制（既有实现）
-from chart_validation import validate_standard_chart  # noqa: E402
+from chart_validation import validate_new_scene_controls, validate_standard_chart  # noqa: E402
 from icp1_codec import decode as raw_decode         # noqa: E402  二进制 → 原始字段
 from icp1_codec import scale_pair                   # noqa: E402  分数还原：真实值 = 密文 × (raw/gcd)
 
@@ -103,6 +103,9 @@ def raw_to_standard(raw: dict) -> dict:
         frac = [list(scale_pair(n["cipher"][p], n["pairs"][2 * p], n["pairs"][2 * p + 1]))
                 for p in range(4)]
         flags = int(n["flags"])
+        start = int(n["start_ms"])
+        if t == 3 and flags >> 8 == 0x434F4C and start >= 0x80000000:
+            start -= 1 << 32
         raw_group = int(n["group"])
         timing_group_packed = (raw_group & ((1 << 64) - 1)) >> 32
         note = {
@@ -111,7 +114,7 @@ def raw_to_standard(raw: dict) -> dict:
                     if t in (1, 2, 4) else raw_group,
             "type": t,
             "track": side,
-            "timeMs": int(n["start_ms"]),
+            "timeMs": start,
             "endMs": int(n["end_ms"]),
             "fractions": frac,
         }
@@ -128,6 +131,8 @@ def raw_to_standard(raw: dict) -> dict:
             if flags:
                 note["flags"] = flags
         notes_out.append(note)
+
+    validate_new_scene_controls(notes_out)
 
     # 事件映射。type2 的两种语义在此归一化：
     #  - 旧版 noinput（time=0 且 value2=0）：不再输出事件，改为把对应 skyarea 打上 flags 0x8000；

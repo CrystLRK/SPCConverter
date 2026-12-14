@@ -20,7 +20,7 @@ if str(SRC_DIR) not in sys.path:
 
 from chart_packer import pack_chart  # noqa: E402
 from chart_validation import (  # noqa: E402
-    ChartValidationError,
+    ANOMALY_SCREEN_FLAGS, NORMAL_SCREEN_FLAGS, ChartValidationError,
     validate_standard_chart,
 )
 from icp1_codec import decode as raw_decode  # noqa: E402
@@ -384,6 +384,62 @@ def _publish_outputs(
                 pass
 
 
+def only_anomaly_enabled(chart: SourceChart) -> bool:
+    return any(note["type"] == 3 and note.get("flags") == ANOMALY_SCREEN_FLAGS
+               for note in chart.standard["notes"])
+
+
+def _set_only_anomaly(chart: SourceChart, enabled: bool) -> None:
+    if only_anomaly_enabled(chart) == enabled:
+        return
+
+    previous = NORMAL_SCREEN_FLAGS if enabled else ANOMALY_SCREEN_FLAGS
+    desired = ANOMALY_SCREEN_FLAGS if enabled else NORMAL_SCREEN_FLAGS
+    if chart.raw is not None:
+        notes = chart.raw["notes"]
+        changed = []
+        has_screen = False
+        for note in notes:
+            if note["type"] == 3 and note["flags"] == previous:
+                if not enabled and note["group"] == 0:
+                    continue
+                has_screen = True
+                note = {**note, "flags": desired}
+            changed.append(note)
+        if enabled and not has_screen:
+            identity = max((note["id"] for note in notes), default=-1) + 1
+            if identity > (1 << 64) - 1:
+                raise ConversionError("谱面记录编号已用尽，无法加入仅重演声明。")
+            changed.append({
+                "id": identity, "group": 0, "start_ms": 0, "end_ms": 0,
+                "side_type_raw": (3 << 8) | 4, "flags": desired,
+                "cipher": [1] * 4, "pairs": [0, 1] * 4,
+            })
+        chart.raw["notes"] = changed
+        standard = raw_to_standard(chart.raw)
+        if "scene" in chart.standard:
+            standard["scene"] = chart.standard["scene"]
+        chart.standard = standard
+        return
+
+    changed = []
+    has_screen = False
+    for note in chart.standard["notes"]:
+        if note["type"] == 3 and note.get("flags") == previous:
+            if not enabled and note["line"] == 0:
+                continue
+            has_screen = True
+            note = {**note, "flags": desired}
+        changed.append(note)
+    if enabled and not has_screen:
+        changed.append({
+            "index": len(changed), "type": 3, "track": 4, "line": 0,
+            "timeMs": 0, "endMs": 0, "flags": desired, "fractions": [[0, 1] for _ in range(4)],
+        })
+    chart.standard["notes"] = [{**note, "index": index} for index, note in enumerate(changed)]
+    chart.standard["noteCount"] = len(changed)
+
+
 def convert_file(
     source: Path,
     target_format: TargetFormat = "auto",
@@ -394,10 +450,19 @@ def convert_file(
     overwrite: bool = False,
     copy_sidecars: bool = True,
     scene_catalog: Path | None = None,
+    only_anomaly: bool | None = None,
+    studio_sky_alpha: bool = False,
 ) -> ConvertResult:
     source = source.resolve()
     chart = read_source(source, source_key)
     actual_target = choose_target_format(chart.kind, target_format)
+    if studio_sky_alpha and chart.kind == "v0" and actual_target == "v1":
+        from setcolor_codec import fit_studio_sky_alpha
+        fit_studio_sky_alpha(chart.standard)
+    if only_anomaly is not None:
+        if actual_target != "v1":
+            raise ConversionError("仅重演开关需要输出游戏用 SPC V1。")
+        _set_only_anomaly(chart, only_anomaly)
     if not (chart.kind == "v1" and actual_target == "v1"):
         try:
             validate_standard_chart(chart.standard)
@@ -419,7 +484,10 @@ def convert_file(
     sidecar_source = _find_sidecar(source) if copy_sidecars else None
     from screen_resources import publication_files
     try:
-        screen_files = publication_files(source, output, copy_sidecars)
+        if only_anomaly is not None and source == output and chart.kind == "v1" and copy_sidecars:
+            screen_files = []
+        else:
+            screen_files = publication_files(source, output, copy_sidecars)
     except (ValueError, OSError) as exc:
         raise ConversionError("screen资源清单错误：" + str(exc)) from exc
     text_data = None

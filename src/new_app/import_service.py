@@ -6,6 +6,9 @@ import json,hashlib,math
 from studio_project import load_studio_source,StudioProject,find_chart_name_conflicts
 from falsum_project import load_falsum_project
 from automatic_ids import AutomaticSongId
+from extension_options import ExtensionEdits
+from if_validation import parse_constant
+from pack_library import load_studio_sky_alpha
 from song_package import DifficultyInput,export_song_package,export_song_folder,_normalized_song_spec,physical_chart_names
 
 @dataclass(frozen=True)
@@ -15,6 +18,7 @@ class DifficultyEdit:
     rating: int
     indicator: str
     background: Path | None
+    constant: float | None = None
 
 @dataclass(frozen=True)
 class ImportEdits:
@@ -27,8 +31,9 @@ class ImportEdits:
     preview_start: float
     preview_end: float | None
     difficulties: tuple[DifficultyEdit, ...]
+    extension: ExtensionEdits | None = None
 
-def read_import_edits(fields,rows):
+def read_import_edits(fields,rows,extension=None):
     def file_value(value,label,required=False):
         text=str(value or '').strip()
         if not text:
@@ -52,13 +57,14 @@ def read_import_edits(fields,rows):
         try:rating=int(str(row['rating']).strip() or '0')
         except ValueError:raise ValueError('Rating 请填写非负整数。') from None
         if rating<0:raise ValueError('Rating 请填写非负整数。')
-        selected.append(DifficultyEdit(slot,file_value(row['chart'],'谱面',True),rating,str(row['indicator']).strip() or str(rating),file_value(row['background'],'难度背景')))
+        selected.append(DifficultyEdit(slot,file_value(row['chart'],'谱面',True),rating,str(row['indicator']).strip() or str(rating),file_value(row['background'],'难度背景'),
+                                       parse_constant(row.get('constant', ''))))
     if not selected:raise ValueError('请选择一个难度。')
     start=seconds(fields['preview_start'],'预览开始');end=seconds(fields['preview_end'],'预览结束',True)
     return ImportEdits(str(fields['chart_designer']).strip(),str(fields['jacket_designer']).strip(),
         file_value(fields['audio'],'歌曲音频',True),file_value(fields['jacket_large'],'封面大图'),
         file_value(fields['jacket_small'],'封面小图'),file_value(fields['preview_audio'],'预览音频'),
-        start,end if end is not None and end>start else None,tuple(selected))
+        start,end if end is not None and end>start else None,tuple(selected),extension)
 
 @dataclass
 class Source:
@@ -67,6 +73,17 @@ class Source:
     kind: str
     def close(self):
         if self.session is not None:self.session.close()
+
+    def apply_studio_sky_alpha(self, difficulties, enabled):
+        if self.kind != 'IFS+' or not enabled:
+            return
+        originals = {row.index: row.chart.resolve() for row in self.project.difficulties
+                     if row.chart is not None}
+        for difficulty in difficulties:
+            if difficulty.chart is not None:
+                difficulty.studio_sky_alpha = (
+                    originals.get(difficulty.slot) == difficulty.chart.resolve()
+                )
 
 def load_source(path: Path,audio_chooser=None):
     if path.suffix.casefold()=='.falsum' or path.is_dir() and not (path/'infalsus.studio.json').exists() and any(path.glob('*.falsum')):
@@ -120,7 +137,16 @@ def import_project(source: Source,service,pack,*,identity,title,artist,slots,bac
         spec.chart_designer=edits.chart_designer;spec.jacket_designer=edits.jacket_designer
         spec.audio=edits.audio;spec.jacket_large=edits.jacket_large;spec.jacket_small=edits.jacket_small
         spec.preview_audio=edits.preview_audio;spec.preview_start_seconds=edits.preview_start;spec.preview_end_seconds=edits.preview_end
-        spec.difficulties=[DifficultyInput(slot=row.slot,chart=row.chart,rating=row.rating,level_section_indicator=row.indicator,background=row.background) for row in edits.difficulties]
+        extension = edits.extension or ExtensionEdits()
+        spec.difficulties = [
+            DifficultyInput(slot=row.slot, chart=row.chart, rating=row.rating, constant=row.constant,
+                            level_section_indicator=row.indicator, background=row.background,
+                            only_anomaly=extension.screens.get(row.slot))
+            for row in edits.difficulties
+        ]
+        spec.difficulty_style = extension.style_slots()
+        spec.anomaly_edits = extension.videos or None
+    source.apply_studio_sky_alpha(spec.difficulties, load_studio_sky_alpha())
     if background is not None:
         if native_base is not None:verify_native(native_base,service.game_root,background)
     spec.background=background

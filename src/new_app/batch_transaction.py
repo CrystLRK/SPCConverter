@@ -8,7 +8,8 @@ import uuid
 from library_service import no_links
 from edit_transaction import manifest, writer_lock, write_bytes, check_pack_guards
 from disk_budget import copy_tree, ensure_space, tree_size
-from song_package import validate_configured_charts
+from automatic_ids import _configuration_json
+from song_package import merge_difficulty_style, validate_configured_charts
 
 
 def journal(entry, record):
@@ -62,7 +63,7 @@ def rollback(service, entry, record):
     record['state'] = 'rolled_back'; journal(entry, record)
 
 
-def publish(service, target, prepared, guards, expected, fail=None):
+def publish(service, target, prepared, guards, expected, fail=None, *, native_slots=None):
     """Prepared folder is converted outside Charts. Never write scores."""
     with writer_lock(service):
         service.require_write(); service._target(target, 'song', False)
@@ -90,9 +91,22 @@ def publish(service, target, prepared, guards, expected, fail=None):
                     raise ValueError('备份期间歌曲已有变化。')
             copy_tree(prepared, entry / 'stage')
             stage = entry / 'stage'
-            validate_configured_charts(stage, json.loads((stage / 'if').read_text(encoding='utf-8-sig')))
             if manifest(stage) != record['after']:
                 raise ValueError('导入暂存校验失败。')
+            config_path = stage / 'if'
+            config_text = config_path.read_text(encoding='utf-8-sig')
+            config = json.loads(config_text) if native_slots is None else _configuration_json(config_text)
+            if native_slots is not None and actual is not None:
+                previous = _configuration_json((entry / 'before' / 'if').read_text(encoding='utf-8-sig'))
+                if not isinstance(previous, dict):
+                    raise ValueError('现有歌曲配置无法解析。')
+                merged = dict(config)
+                merge_difficulty_style(merged, previous, config, native_slots)
+                if merged != config:
+                    write_bytes(config_path, json.dumps(merged, ensure_ascii=False, indent=2).encode('utf-8'))
+                    record['after'] = manifest(stage)
+                    config = merged
+            validate_configured_charts(stage, config)
             service.require_write(); check_pack_guards(service, record)
             if (manifest(target) if target.exists() else None) != actual:
                 raise ValueError('歌曲已有变化，请重新确认覆盖。')

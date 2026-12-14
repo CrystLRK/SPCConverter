@@ -7,13 +7,15 @@ import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 from PIL import Image,ImageTk,ImageOps
 from ascii_log import ascii_text
-from pack_library import discover_game_installs,load_preferred_game_root,save_preferred_game_root
+from pack_library import (discover_game_installs, load_preferred_game_root, save_preferred_game_root,
+                          load_studio_sky_alpha, save_studio_sky_alpha)
 from song_package import DIFFICULTY_SLOTS
 from spc_converter import batch_convert
 from library_service import LibraryService,game_running
 from import_service import load_source,backgrounds,native_backgrounds,import_project,read_import_edits
 
-TITLE='SPCConverter NEW 2.0.0'
+VERSION='2.1.0'
+TITLE=f'SPCConverter NEW {VERSION}'
 COLORS={'background':'#14171d','surface':'#1c2027','line':'#343b48','text':'#edf2fa','muted':'#aab8cb','accent':'#79b3ff','accent_soft':'#22324a','hover':'#293341','disabled':'#222833','disabled_text':'#8290a4','danger':'#ff97a3'}
 
 def preview(label,path,size,owner,attribute):
@@ -79,7 +81,7 @@ class App:
         root.columnconfigure(0,weight=1);root.rowconfigure(2,weight=1)
         header=ttk.Frame(root,padding=(20,15));header.grid(row=0,column=0,sticky='ew');header.columnconfigure(0,weight=1)
         ttk.Label(header,text='SPCConverter NEW',style='Title.TLabel').grid(row=0,column=0,sticky='w')
-        ttk.Label(header,text='2.0.0',style='Muted.TLabel').grid(row=1,column=0,sticky='w')
+        ttk.Label(header,text=VERSION,style='Muted.TLabel').grid(row=1,column=0,sticky='w')
         self.import_btn=ttk.Button(header,text='导入歌曲 ▾',style='Accent.TButton',command=self.import_menu);self.import_btn.grid(row=0,column=1,rowspan=2,padx=(8,6))
         self.more_btn=ttk.Button(header,text='更多工具 ▾',command=self.tools_menu);self.more_btn.grid(row=0,column=2,rowspan=2)
         loc=ttk.Frame(root,padding=(20,0,20,12));loc.grid(row=1,column=0,sticky='ew');loc.columnconfigure(1,weight=1)
@@ -384,7 +386,28 @@ class App:
         self.run_job('正在读取工程与背景候选…',work,lambda value:ImportWindow(self,*value))
 
     def tools_menu(self):
-        menu=tk.Menu(self.root,tearoff=False);menu.add_command(label='SPC 格式互转…',command=lambda:ConverterWindow(self));menu.add_command(label='独立导出源工程…',command=self.pick_file);menu.add_separator();menu.add_command(label='编辑记录与恢复',command=self.edit_history);menu.add_command(label='恢复未完成编辑',command=self.recover_edits);menu.add_command(label='删除记录与恢复…',command=self.restore_dialog);menu.tk_popup(self.more_btn.winfo_rootx(),self.more_btn.winfo_rooty()+self.more_btn.winfo_height())
+        menu=tk.Menu(self.root,tearoff=False);menu.add_command(label='SPC 格式互转…',command=lambda:ConverterWindow(self));menu.add_command(label='独立导出源工程…',command=self.pick_file)
+        menu.add_command(label='设置…',command=self.converter_settings)
+        menu.add_separator();menu.add_command(label='编辑记录与恢复',command=self.edit_history);menu.add_command(label='恢复未完成编辑',command=self.recover_edits);menu.add_command(label='删除记录与恢复…',command=self.restore_dialog);menu.tk_popup(self.more_btn.winfo_rootx(),self.more_btn.winfo_rooty()+self.more_btn.winfo_height())
+
+    def converter_settings(self):
+        window = dialog(self.root, '设置', 520, 168)
+        enabled = tk.BooleanVar(master=window, value=load_studio_sky_alpha())
+        panel = ttk.Frame(window, padding=18)
+        panel.pack(fill='both', expand=True)
+        ttk.Checkbutton(panel, text='Studio+ 天空区透明度转换', variable=enabled).pack(anchor='w')
+        ttk.Label(panel, text='导入 Studio+ 工程到游戏时转换 SkyArea 的显式透明度。').pack(anchor='w', pady=(8, 16))
+
+        def save():
+            try:
+                save_studio_sky_alpha(enabled.get())
+            except OSError as error:
+                messagebox.showerror('设置保存失败', str(error), parent=window)
+                return
+            window.destroy()
+
+        ttk.Button(panel, text='保存', command=save).pack(side='right')
+        ttk.Button(panel, text='取消', command=window.destroy).pack(side='right', padx=(0, 8))
 
     def close(self):
         if self.busy:messagebox.showinfo('任务进行中','请等待任务完成。',parent=self.root);return
@@ -423,17 +446,19 @@ class ImportWindow:
             ttk.Label(resources,text=label).grid(row=row,column=0,sticky='w',padx=(0,10),pady=5);ttk.Entry(resources,textvariable=self.fields[key]).grid(row=row,column=1,sticky='ew',pady=5);ttk.Button(resources,text='选择',style='Compact.TButton',command=lambda k=key,t=kind:self.browse_path(self.fields[k],t)).grid(row=row,column=2,padx=(8,0))
         for row,(key,label) in enumerate([('preview_start','预览开始（秒）'),('preview_end','预览结束（秒）')],start=4):
             ttk.Label(resources,text=label).grid(row=row,column=0,sticky='w',pady=5);ttk.Entry(resources,textvariable=self.fields[key],width=16).grid(row=row,column=1,sticky='w',pady=5)
-        diffs=pages['difficulties'];diffs.columnconfigure(2,weight=2);diffs.columnconfigure(6,weight=2);self.slots={};self.diff_fields={}
-        for column,label in enumerate(['导入','难度','谱面','','Rating','角标','背景','']):ttk.Label(diffs,text=label).grid(row=0,column=column,sticky='w',padx=(0,8),pady=(0,14))
+        diffs=pages['difficulties'];diffs.columnconfigure(2,weight=2);diffs.columnconfigure(7,weight=2);self.slots={};self.diff_fields={}
+        for column,label in enumerate(['导入','难度','谱面','','Rating','定数','角标','背景','']):ttk.Label(diffs,text=label).grid(row=0,column=column,sticky='w',padx=(0,8),pady=(0,14))
         originals={d.index:d for d in p.difficulties}
         for slot,label in DIFFICULTY_SLOTS:
             slot=int(slot);d=originals.get(slot);included=tk.BooleanVar(value=d is not None and not d.is_empty);self.slots[slot]=included
-            row_values={'chart':str(d.chart or '') if d else '', 'rating':str(d.rating) if d else '0','indicator':d.level_section_indicator if d else '?','background':str(d.background or '') if d else ''}
+            row_values={'constant':'','chart':str(d.chart or '') if d else '', 'rating':str(d.rating) if d else '0','indicator':d.level_section_indicator if d else '?','background':str(d.background or '') if d else ''}
             fields={key:tk.StringVar(value=value) for key,value in row_values.items()};self.diff_fields[slot]=fields;row=slot+1
             ttk.Checkbutton(diffs,variable=included).grid(row=row,column=0,sticky='w',pady=5);ttk.Label(diffs,text=label).grid(row=row,column=1,sticky='w',padx=(0,10))
             ttk.Entry(diffs,textvariable=fields['chart'],width=20).grid(row=row,column=2,sticky='ew',padx=(0,6));ttk.Button(diffs,text='选择',style='Compact.TButton',command=lambda v=fields['chart'],i=included:self.browse_path(v,'chart',i)).grid(row=row,column=3,padx=(0,10))
-            ttk.Entry(diffs,textvariable=fields['rating'],width=6).grid(row=row,column=4,padx=(0,8));ttk.Entry(diffs,textvariable=fields['indicator'],width=12).grid(row=row,column=5,padx=(0,10))
-            ttk.Entry(diffs,textvariable=fields['background'],width=20).grid(row=row,column=6,sticky='ew',padx=(0,6));ttk.Button(diffs,text='选择',style='Compact.TButton',command=lambda v=fields['background']:self.browse_path(v,'background')).grid(row=row,column=7)
+            ttk.Entry(diffs,textvariable=fields['constant'],width=6).grid(row=row,column=5,padx=(0,8))
+            ttk.Entry(diffs,textvariable=fields['rating'],width=6).grid(row=row,column=4,padx=(0,8));ttk.Entry(diffs,textvariable=fields['indicator'],width=9).grid(row=row,column=6,padx=(0,10))
+            ttk.Entry(diffs,textvariable=fields['background'],width=15).grid(row=row,column=7,sticky='ew',padx=(0,6));ttk.Button(diffs,text='选择',style='Compact.TButton',command=lambda v=fields['background']:self.browse_path(v,'background')).grid(row=row,column=8)
+        ttk.Label(diffs, text="定数可留空。请填写正数，最多一位小数，例如 12.5。").grid(row=5, column=0, columnspan=9, sticky="w", pady=(10, 0))
         bg=pages['background'];bg.columnconfigure(1,weight=1);bg.rowconfigure(0,weight=1)
         self.bg_list=tk.Listbox(bg,font=('Microsoft YaHei UI',10),width=30,exportselection=False);self.bg_list.grid(row=0,column=0,sticky='nsew',padx=(0,14));self.bg_list.bind('<<ListboxSelect>>',self.preview_candidate)
         for item in candidates:self.bg_list.insert('end',item.name)
@@ -442,8 +467,20 @@ class ImportWindow:
         ttk.Button(buttons,text='采用图片',command=self.apply_candidate).pack(side='left');ttk.Button(buttons,text='本地图片',command=self.pick_image).pack(side='left',padx=6);ttk.Button(buttons,text='游戏背景',command=self.pick_native).pack(side='left');ttk.Button(buttons,text='游戏默认',command=self.default_background).pack(side='left',padx=6)
         ttk.Label(bg,textvariable=self.bg_text,wraplength=850).grid(row=2,column=0,columnspan=2,sticky='w',pady=(10,0));ttk.Checkbutton(bg,text='全部难度使用此背景',variable=self.override).grid(row=3,column=0,columnspan=2,sticky='w',pady=(6,0))
         actions=ttk.Frame(win,padding=(14,0,14,12));actions.grid(row=2,column=0,sticky='ew');ttk.Button(actions,text='取消',command=self.close).pack(side='left');self.folder_btn=ttk.Button(actions,text='独立导出',command=lambda:self.submit(True));self.folder_btn.pack(side='right',padx=(6,0));self.submit_btn=ttk.Button(actions,text='导入',style='Accent.TButton',command=self.submit);self.submit_btn.pack(side='right')
+        from extension_options import ExtensionOptions
+        self.extension = ExtensionOptions(book, win, self.extension_charts)
+        book.add(self.extension, text="扩展功能")
+        book.bind("<<NotebookTabChanged>>", self.refresh_extension, add="+")
         if candidates:self.bg_list.selection_set(0);self.preview_candidate()
         win.grab_set()
+
+    def extension_charts(self):
+        return {slot: self.diff_fields[slot]["chart"].get() for slot, include in self.slots.items()
+                if include.get() and self.diff_fields[slot]["chart"].get()}
+
+    def refresh_extension(self, _event=None):
+        if self.notebook.select() == str(self.extension):
+            self.extension.refresh_screens()
 
     def browse_path(self,var,kind,include=None):
         if self.app.busy:return
@@ -456,7 +493,7 @@ class ImportWindow:
     def snapshot(self):
         fields={key:var.get() for key,var in self.fields.items()}
         rows=[{'slot':slot,**{key:var.get() for key,var in self.diff_fields[slot].items()}} for slot,var in self.slots.items() if var.get()]
-        return read_import_edits(fields,rows)
+        return read_import_edits(fields, rows, self.extension.snapshot(self.extension_charts()))
 
     def preview_candidate(self,event=None):
         selected=self.bg_list.curselection()

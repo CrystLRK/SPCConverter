@@ -1,6 +1,8 @@
 """if JSON shapes from StartupIfConfigReader; no metadata regeneration."""
 from pathlib import Path
 import math
+import re
+from decimal import Decimal
 from identity_contract import valid_id
 
 
@@ -51,6 +53,28 @@ def resource(value, label, extensions, required=False):
             raise ValueError(label+' 路径格式无效。')
 
 
+def validate_constant(value):
+    if value is None:
+        return
+    if (type(value) not in (int, float) or value <= 0 or
+            not Decimal(str(value)).is_finite() or Decimal(str(value)).as_tuple().exponent < -1 or
+            value > 79228162514264337593543950335):
+        raise ValueError('定数请填写正数，最多一位小数，或留空。')
+
+
+def parse_constant(text):
+    text = str(text).strip()
+    if not text:
+        return None
+    if not re.fullmatch(r'[0-9]+(?:\.[0-9])?', text):
+        raise ValueError('定数请填写正数，最多一位小数，或留空。')
+    value = int(text) if '.' not in text else float(text)
+    validate_constant(value)
+    if Decimal(str(value)) != Decimal(text):
+        raise ValueError('定数超出可精确保存范围。')
+    return value
+
+
 def validate(raw):
     if not isinstance(raw,dict):raise ValueError('if 必须为 JSON 对象。')
     if raw.get('schemaVersion') is not None and (isinstance(raw['schemaVersion'],bool) or str(raw['schemaVersion'])!='1'):
@@ -61,6 +85,12 @@ def validate(raw):
     for key in ('song','preview_audio'):resource(raw.get(key),key,{'.ogg','.wav','.mp3'},key=='song')
     for key in ('jacket','jacket_large','jacket_small'):resource(raw.get(key),key,{'.png','.jpg','.jpeg'})
     resource(raw.get('background'),'background',{'.png','.jpg','.jpeg','.webp','.mp4'})
+    if 'constant' in raw:
+        constants = raw['constant']
+        if not isinstance(constants, list) or len(constants) != 4:
+            raise ValueError('constant 需要四个难度槽位。')
+        for value in constants:
+            validate_constant(value)
     for key in ('lv','sp','level_section_indicator'):
         value=raw.get(key)
         if value is None:continue

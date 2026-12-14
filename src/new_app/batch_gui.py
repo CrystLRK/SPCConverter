@@ -3,6 +3,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from batch_import import BatchQueue, BatchStopped, locate, import_one
+from pack_library import load_studio_sky_alpha
 from package_sources import NativeItem, open_package
 
 
@@ -163,6 +164,8 @@ class BatchWindow:
                 self.win.after(0,self.next_source)
             if isinstance(item,NativeItem):
                 if item.warnings:messagebox.showwarning('已跳过难度',item.title+'\n'+'\n'.join(item.warnings),parent=self.win)
+                if item.media_warnings:
+                    messagebox.showwarning('异象片头不可用', item.title+'\n'+'\n'.join(item.media_warnings), parent=self.win)
                 confirmed(True)
             else:BackgroundWindow(self,item,candidates,confirmed)
         self.app.run_job('正在检查歌曲…',work,done)
@@ -219,7 +222,10 @@ class BatchWindow:
         win.protocol('WM_DELETE_WINDOW',lambda:(win.destroy(),self.win.grab_set()));win.grab_set()
         if self.package:new()
 
-    def resume(self):self.running=True;self.stop=False;self.controls();self.win.after(0,self.next_item)
+    def resume(self):
+        if self.cursor == 0:
+            self.studio_sky_alpha = load_studio_sky_alpha()
+        self.running=True;self.stop=False;self.controls();self.win.after(0,self.next_item)
 
     def request_stop(self):self.stop=True;self.progress.set('当前歌曲完成后暂停')
 
@@ -245,7 +251,8 @@ class BatchWindow:
                 if decision is None:self.stop=True;self.next_item();return
                 if not decision:self.state(item,'跳过');self.advance();return
             def publish():
-                try:return import_one(self.service,self.target_pack,item,target,expected),None,False
+                try:return import_one(self.service,self.target_pack,item,target,expected,
+                                      studio_sky_alpha=self.studio_sky_alpha),None,False
                 except Exception as ex:
                     import errno
                     from disk_budget import DiskSpaceError

@@ -6,7 +6,8 @@ import math
 import struct
 from typing import Any
 
-from chart_validation import validate_standard_chart
+from chart_validation import (ANOMALY_SCREEN_FLAGS, GROUP_ALPHA_FLAGS,
+                              validate_standard_chart)
 from scene_program import (TABLES as SCENE_TABLES, canonical_bytes, editable_source,
                            is_marker as is_scene_marker, serialize_action,
                            source_from_program, validate_action, validate_chart_scene)
@@ -149,6 +150,9 @@ def _note_semantic(note: dict[str, Any]) -> tuple:
         low = 0
     elif note_type == 3:
         magic = (flags >> 8) & 0xFFFFFF
+        if magic == SETCOLOR_MAGIC:
+            from setcolor_codec import canonical_style_pairs
+            fractions = canonical_style_pairs(fractions)
         if magic in (LINE_MAGIC, ARC_MAGIC, FLICK3D_MAGIC):
             low, timing_group, noinput_group, noclip_group = _split_group(raw_group)
         else:
@@ -244,9 +248,29 @@ def _group_speed_series(events: list[dict[str, Any]]) -> dict[int, tuple]:
     return _group_timelines(events)
 
 
+def restore_anomaly_screen_order(notes, is_anomaly_screen, author_key) -> None:
+    """Restore (time, index) order only in the slots originally sorted as SCN 6."""
+    slots = [index for index, note in enumerate(notes) if is_anomaly_screen(note)]
+    by_author = sorted((notes[index] for index in slots), key=author_key)
+    for index, note in zip(slots, by_author):
+        notes[index] = note
+
+
+def _is_anomaly_screen(note: dict[str, Any]) -> bool:
+    return (int(note.get("flags", 0)) & MASK32 == ANOMALY_SCREEN_FLAGS
+            and int(note["type"]) == 3)
+
+
 def semantic_digest(obj: dict[str, Any]) -> tuple:
     """Return a format-independent representation of playable chart semantics."""
-    notes = [_note_semantic(note) for note in obj.get("notes", [])]
+    notes = []
+    anomaly_notes = []
+    for note in obj.get("notes", []):
+        item = _note_semantic(note)
+        if item[0] == 3 and item[4] == ANOMALY_SCREEN_FLAGS:
+            anomaly_notes.append((int(note["index"]), item))
+        else:
+            notes.append(item)
     notes.sort(key=lambda item: (item[1], item[2], item[0]))
 
     events = []
@@ -268,6 +292,9 @@ def semantic_digest(obj: dict[str, Any]) -> tuple:
         tuple(events),
         tuple(sorted(timelines.items())),
     )
+    if anomaly_notes:
+        anomaly_notes.sort(key=lambda entry: (entry[1][1], entry[0]))
+        result += (tuple(item for _, item in anomaly_notes),)
     scene = validate_chart_scene(obj)
     if scene is not None:
         source = editable_source(scene) if scene["kind"] == "source" else source_from_program(scene)
@@ -289,6 +316,14 @@ def _v0_note_lines(note: dict[str, Any]) -> list[str]:
     fractions = note.get("fractions", [])
     flags = _effective_flags(note)
 
+    if note_type in (1, 2) and flags & 0x10000000:
+        center, denominator = fractions[0]
+        width = fractions[2][0]
+        if note_type == 2:
+            duration = int(note["endMs"]) - time_ms
+            return [f"hold_f({time_ms},{center},{width},{denominator},{duration})"]
+        name = "bomb_f" if flags & BOMB_FLAG else "tap_f"
+        return [f"{name}({time_ms},{width},{center},{denominator})"]
     if note_type == 1:
         if flags & SKYNOTE_FLAG:
             center = _fraction(fractions[0])
@@ -345,18 +380,11 @@ def _v0_note_lines(note: dict[str, Any]) -> list[str]:
     if magic == AUDIOOFFSET_MAGIC:
         return [f"audiooffset({int(note['line'])})"]
     if magic == SETCOLOR_MAGIC:
+        from setcolor_codec import serialize_style
         rgba = int(note["endMs"]) & MASK32
-        color = f"#{rgba:08X}" if rgba & 0xFF != 0xFF else f"#{rgba >> 8:06X}"
-        edge = int(fractions[0][0]) != 0
         mode = flags & 0xFF
-        mode_text = ",line" if mode == 1 else ""
-        edge_text = "" if edge else ",0"
-        return [
-            f"setcolor({time_ms},{int(note['line'])},{color}"
-            + edge_text
-            + mode_text
-            + ")"
-        ]
+        style = serialize_style(rgba, mode, fractions)
+        return [f"setcolor({time_ms},{int(note['line'])},{style})"]
     if magic == LINE_MAGIC:
         start_x = int(fractions[0][0])
         start_y = int(fractions[1][0])
@@ -421,6 +449,9 @@ def _v0_note_lines(note: dict[str, Any]) -> list[str]:
         ]
     if magic == SCENECONTROL_MAGIC:
         mode = flags & 0xFF
+        if mode == 7:
+            target = ("all", "score", "song", "clear", "combo")[int(fractions[1][0])]
+            return [f"scenecontrol({time_ms},huddisplay,{fractions[2][0]},{fractions[0][0]},{target})"]
         if mode == SCENE_TRACKDISPLAY:
             alpha = int(fractions[0][0])
             return [
@@ -432,7 +463,14 @@ def _v0_note_lines(note: dict[str, Any]) -> list[str]:
                 f"scenecontrol({time_ms},hidegroup,"
                 f"{int(note['line'])},{int(note['endMs'])})"
             ]
-        if mode == SCENE_SCREEN:
+        if flags == GROUP_ALPHA_FLAGS:
+            return [
+                f"scenecontrol({time_ms},alpha,{int(note['line'])},"
+                f"{int(fractions[1][0])},{int(fractions[0][0])})"
+            ]
+        if flags == ANOMALY_SCREEN_FLAGS and int(note["line"]) == 0:
+            return []
+        if mode == SCENE_SCREEN or flags == ANOMALY_SCREEN_FLAGS:
             values = [float(pair[0]) / float(pair[1]) for pair in fractions]
             return [serialize_special_screen(
                 time_ms, int(note.get("line", 0)), note["endMs"], values, _num)]
@@ -459,6 +497,7 @@ def serialize_v0_semantic(obj: dict[str, Any]) -> str:
     scene = validate_chart_scene(obj)
     all_notes = [n for n in obj.get("notes", []) if not is_scene_marker(n)]
     needs_config = False
+    only_anomaly = False
     notes: list[dict[str, Any]] = []
     for note in all_notes:
         note_type = int(note["type"])
@@ -466,6 +505,7 @@ def serialize_v0_semantic(obj: dict[str, Any]) -> str:
         if note_type == 1 and flags == 0x0C000000:
             needs_config = True
         if note_type == 3:
+            only_anomaly = only_anomaly or (flags & MASK32 == ANOMALY_SCREEN_FLAGS)
             magic = (flags >> 8) & 0xFFFFFF
             if magic in (ARC_MAGIC, FLICK3D_MAGIC):
                 needs_config = True
@@ -476,12 +516,14 @@ def serialize_v0_semantic(obj: dict[str, Any]) -> str:
     lines: list[str] = []
     if needs_config:
         lines.append("#config enable_3d_skynote TRUE")
+    if only_anomaly:
+        lines.append("#config ONLY_ANOMALY=true")
     lines.append(f"chart({_num(obj['bpm'])},{_num(obj['meter'])})")
     events = list(obj.get("events", []))
 
     groups: dict[int, list[dict[str, Any]]] = {}
     group_modes: dict[int, tuple[bool, bool]] = {}
-    group_angles: dict[int, tuple[int, int]] = {}
+    group_angles: dict[int, tuple[int, int, int, int]] = {}
     global_notes: list[dict[str, Any]] = []
     for note in notes:
         note_type = int(note["type"])
@@ -493,6 +535,8 @@ def serialize_v0_semantic(obj: dict[str, Any]) -> str:
                 group_angles[group] = (
                     int(note["fractions"][0][0]),
                     int(note["fractions"][1][0]),
+                    int(note["fractions"][2][0]),
+                    int(note["fractions"][3][0]),
                 )
                 continue
             if magic not in (
@@ -517,17 +561,26 @@ def serialize_v0_semantic(obj: dict[str, Any]) -> str:
         return (int(note["timeMs"]), int(note["endMs"]), int(note.get("index", 0)))
 
     global_notes.sort(key=note_key)
+    if only_anomaly:
+        restore_anomaly_screen_order(
+            global_notes, _is_anomaly_screen,
+            lambda note: (int(note["timeMs"]), int(note["index"])),
+        )
     for note in global_notes:
         lines.extend(_v0_note_lines(note))
 
-    for group in sorted(set(groups) | set(group_speeds)):
+    for group in sorted(set(groups) | set(group_speeds) | set(group_angles)):
         noinput, noclip = group_modes.get(group, (False, False))
         option = ""
         if noclip:
             option = ",noclip=true"
         elif noinput:
             option = ",noinput=true"
-        angle_x, angle_y = group_angles.get(group, (0, 0))
+        angle_x, angle_y, no_shadow, ignore_mirror = group_angles.get(group, (0, 0, 0, 0))
+        if no_shadow:
+            option += ",noshadow=true"
+        if ignore_mirror:
+            option += ",ignoremirror=true"
         if angle_x:
             option += f",anglex({angle_x})"
         if angle_y:
