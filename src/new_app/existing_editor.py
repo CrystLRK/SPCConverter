@@ -16,8 +16,8 @@ from score_migration import validate, migrate
 
 LANGUAGES = ('简体中文', '繁体中文', '英文', '日文', '韩文')
 VISUALS = ('songSelect', 'songSelectHover', 'selected', 'selectedHover',
-           'deselected', 'deselectedHover', 'outline')
-VISUAL_LABELS = ('曲包封面', '曲包悬停', '选中', '选中悬停', '未选中', '未选中悬停', '轮廓')
+           'deselected', 'deselectedHover', 'outline', 'backingImage')
+VISUAL_LABELS = ('曲包封面', '曲包悬停', '选中', '选中悬停', '未选中', '未选中悬停', '轮廓', '曲包背景')
 
 
 def raw_config(path):

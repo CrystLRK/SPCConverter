@@ -91,26 +91,26 @@
   },
   {
     "source": "src/new_app/existing_gui.py",
-    "sha256": "FB4E7EB0DA159CA33E664821F3FC510302219CC6E1EAB384FFDAE637943F375A",
-    "lines": 247,
+    "sha256": "800CD05BF1BCD4AD380343B1D54C607DF047ACC0D3E94BFC4759C8B6E00E840E",
+    "lines": 265,
     "document": "files/SPCConverter/new_app/existing_gui.md"
   },
   {
     "source": "src/new_app/existing_editor.py",
-    "sha256": "0390D22F6310AD80D2033516242DFD270405F2272D6D22473F1F6967230F63C1",
+    "sha256": "D6EA8E3ADFDE1B7475D178AE72A495F8088ED7CBC59379BD8B448A92D769586C",
     "lines": 348,
     "document": "files/SPCConverter/new_app/existing_editor.md"
   },
   {
     "source": "src/new_app/pack_crop.py",
-    "sha256": "45754713D877D4F65D65A3DBF1F0626441121F2EE0A3BA358CEA0B52759F2932",
-    "lines": 94,
+    "sha256": "C5E149CB7A4A7BC29A493CBFF3520B446484C83BF289AA21505B899C18F2D4BC",
+    "lines": 151,
     "document": "files/SPCConverter/new_app/pack_crop.md"
   },
   {
     "source": "src/new_app/pack_crop_dialog.py",
-    "sha256": "9FC0D151C8765626FB838DD2DF8B1DDAB5AC1D6B3EA9BB1E157EF1C991AEBA52",
-    "lines": 219,
+    "sha256": "C022514C9FF8FEB3A6EF430F3AFFCD3D22443318F7CDDF859D1D019A8F063070",
+    "lines": 249,
     "document": "files/SPCConverter/new_app/pack_crop_dialog.md"
   }
 ]

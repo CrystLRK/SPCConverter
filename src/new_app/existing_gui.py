@@ -120,7 +120,11 @@ class ExistingWindow:
                  'background':[('背景', '*.png *.jpg *.jpeg *.webp *.mp4')],
                  'anomaly':[('异象片头', '*.mp4')]}
         chosen = filedialog.askopenfilename(parent=self.win, title='选择文件', filetypes=kinds[field['kind']] + [('全部文件','*.*')])
-        if chosen: variable.set(chosen)
+        if chosen and field['path'][0] == 'visuals' and field['path'][1] in (
+                'backingImage', 'selected', 'selectedHover'):
+            self.crop(field['path'], chosen)
+        elif chosen:
+            variable.set(chosen)
 
     def release_crops(self, event):
         if event.widget is self.win:
@@ -133,10 +137,10 @@ class ExistingWindow:
         self.crops.pop(path, None)
         self.crop_buttons[path].configure(text='裁剪')
 
-    def crop(self, path):
+    def crop(self, path, chosen=None):
         if self.app.busy: return
         from pack_crop_dialog import PackCropDialog
-        value = self.variables[path][0].get()
+        value = chosen or self.variables[path][0].get()
         if not value:
             value = filedialog.askopenfilename(parent=self.win, title='选择裁剪源图',
                 filetypes=[('图片','*.png *.jpg *.jpeg *.webp'), ('全部文件','*.*')])
@@ -158,13 +162,27 @@ class ExistingWindow:
         win = dialog(self.win, '图片预览', 760, 520); win.rowconfigure(0, weight=1)
         label = ttk.Label(win, anchor='center'); label.grid(row=0, column=0, sticky='nsew', padx=15, pady=15)
         spec = self.crops.get(field['path'])
+        if spec is None and variable.get() and field['path'][0] == 'visuals' and field['path'][1] in (
+                'backingImage', 'selected', 'selectedHover'):
+            # A saved PNG already includes the crop, mask and effects.
+            from pack_crop import load_source, ratio
+            try:
+                source, _ = load_source(Path(variable.get()), thumbnail=True)
+                with source:
+                    shown = source.resize((708, round(708 / ratio(field['path'][1]))), Image.Resampling.LANCZOS)
+                    win._preview = ImageTk.PhotoImage(shown, master=win)
+                    label.configure(image=win._preview)
+            except (OSError, ValueError, Image.DecompressionBombError) as error:
+                win.destroy()
+                messagebox.showerror('无法预览图片', str(error), parent=self.win)
+            return
         if spec is None:
             preview(label, Path(variable.get()) if variable.get() else None, (710, 440), win, '_preview')
             return
         from pack_crop import load_source, render
         try:
             source, _ = load_source(spec.source, spec.fingerprint, thumbnail=True)
-            result = render(source, field['path'][1], spec.frame, spec.shaped, 708)
+            result = render(source, field['path'][1], spec.frame, spec.shaped, 708, spec.dark, spec.blur)
             win._preview = ImageTk.PhotoImage(result, master=win)
             label.configure(image=win._preview)
         except (OSError, ValueError, Image.DecompressionBombError) as error:

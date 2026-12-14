@@ -1,4 +1,4 @@
-"""Modal editor for one source image with independent 2:1 and 4:1 framing."""
+"""Modal editor for one source image with independent display-space framing."""
 import tkinter as tk
 from tkinter import ttk
 from PIL import Image, ImageTk
@@ -12,7 +12,7 @@ class PackCropDialog:
         old = drafts.get(path)
         image, fingerprint = load_source(source, thumbnail=True)
         self.source, self.image, self.fingerprint = source, image, fingerprint
-        self.frames = {2: Frame(), 4: Frame()}
+        self.frames = {ratio(key): Frame() for key in CARDS}
         for other, draft in drafts.items():
             if draft.source == source and draft.fingerprint == fingerprint:
                 self.frames[ratio(other[1])] = draft.frame
@@ -25,6 +25,10 @@ class PackCropDialog:
         win.minsize(780, 510)
         win.rowconfigure(1, weight=1)
         self.shaped = tk.BooleanVar(win, value=old.shaped if old else True)
+        prior = next((v for p, v in drafts.items() if p[1] == 'backingImage' and
+                      v.source == source and v.fingerprint == fingerprint), None)
+        self.dark = tk.DoubleVar(win, value=prior.dark if prior else 1.)
+        self.blur = tk.DoubleVar(win, value=prior.blur if prior else 1.)
         self.zoom = tk.DoubleVar(win, value=self.frame.zoom)
         self.label = tk.StringVar(win)
         self.roles = {}
@@ -41,7 +45,7 @@ class PackCropDialog:
         tabs = ttk.Frame(body)
         tabs.grid(row=0, column=0, sticky='ew', pady=(0,8))
         self.tabs = {}
-        for a, label in ((2,'2∶1  封面'), (4,'4∶1  曲包卡片')):
+        for a, label in ((2,'封面'), (ratio('selected'),'选中大卡'), (4,'小卡 / 轮廓'), (ratio('backingImage'),'背景')):
             self.tabs[a] = ttk.Button(tabs, text=label, command=lambda a=a: self.switch(self.roles[a]))
             self.tabs[a].pack(side='left', padx=(0,6))
         self.canvas = canvas = tk.Canvas(body, width=1, height=1, bg='#0d1016',
@@ -93,9 +97,20 @@ class PackCropDialog:
                 check.state(['disabled'])
             self.buttons[target] = ttk.Button(row, text=field['label'], command=lambda t=target:self.switch(t))
             self.buttons[target].pack(side='left', fill='x', expand=True)
-        ttk.Checkbutton(side, text='使用游戏斜切边和透明留白', variable=self.shaped,
+        ttk.Checkbutton(side, text='使用游戏外形和透明留白', variable=self.shaped,
                         command=self.schedule).grid(row=3, column=0, sticky='w', pady=(12,6))
         ttk.Label(side, text='关闭后输出完整矩形 PNG', style='Muted.TLabel').grid(row=4, column=0, sticky='w')
+        self.effects = ttk.Frame(side)
+        self.effects.grid(row=5, column=0, sticky='ew', pady=(8,0))
+        self.effects.columnconfigure(1, weight=1)
+        for i, (name, v) in enumerate((('暗化', self.dark), ('虚化', self.blur))):
+            ttk.Label(self.effects, text=name).grid(row=i,column=0,sticky='w')
+            ttk.Scale(self.effects, from_=0., to=2., variable=v, command=self.schedule).grid(
+                row=i,column=1,sticky='ew',padx=6)
+            ttk.Button(self.effects, text='关闭', width=5, style='Compact.TButton',
+                       command=lambda var=v: self.disable_effect(var)).grid(row=i,column=2)
+        ttk.Button(self.effects, text='恢复游戏预设', command=self.reset_effects).grid(
+            row=2,column=0,columnspan=3,sticky='ew',pady=(4,0))
         foot = ttk.Frame(win, padding=16)
         foot.grid(row=2, column=0, columnspan=2, sticky='ew')
         self.summary = ttk.Label(foot, style='Muted.TLabel')
@@ -111,9 +126,23 @@ class PackCropDialog:
     def frame(self):
         return self.frames[ratio(self.key)]
 
+    def disable_effect(self, var):
+        var.set(0.)
+        self.schedule()
+
+    def reset_effects(self):
+        self.dark.set(1.)
+        self.blur.set(1.)
+        self.schedule()
+
     def switch(self, path):
         self.drag = None
         self.current, self.key = path, path[1]
+        self.bounds = None
+        if self.key == 'backingImage':
+            self.effects.grid()
+        else:
+            self.effects.grid_remove()
         self.roles[ratio(self.key)] = path
         self.zoom.set(self.frame.zoom)
         for a, button in self.tabs.items():
@@ -131,11 +160,11 @@ class PackCropDialog:
         self.pending = None
         canvas = self.canvas
         a = ratio(self.key)
-        width = max(8, min(1280, canvas.winfo_width()-32, (canvas.winfo_height()-32)*a)) // a * a
-        height = width // a
+        width = max(8, int(min(1280, canvas.winfo_width()-32, (canvas.winfo_height()-32)*a)))
+        height = round(width / a)
         left, top = (canvas.winfo_width()-width)//2, (canvas.winfo_height()-height)//2
         self.bounds = left, top, width, height
-        result = render(self.image, self.key, self.frame, self.shaped.get(), width)
+        result = render(self.image, self.key, self.frame, self.shaped.get(), width, self.dark.get(), self.blur.get())
         if getattr(self, 'grid_size', None) != result.size:
             self.grid_size = result.size
             tile = Image.new('RGB',(2,2))
@@ -206,7 +235,8 @@ class PackCropDialog:
         self.scale(1.)
 
     def accept(self):
-        self.apply({path: Crop(self.source,self.fingerprint,self.frames[ratio(path[1])],self.shaped.get())
+        self.apply({path: Crop(self.source,self.fingerprint,self.frames[ratio(path[1])],self.shaped.get(),
+                               self.dark.get(),self.blur.get())
                     for path, flag in self.targets.items() if flag.get()})
         self.close()
 
