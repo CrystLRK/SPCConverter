@@ -1,8 +1,8 @@
 # existing_editor.py
 
 > 源码：`src/new_app/existing_editor.py`
-> SHA256：`D6EA8E3ADFDE1B7475D178AE72A495F8088ED7CBC59379BD8B448A92D769586C`
-> 代码行数：348
+> SHA256：`5B9CE152E8193DAAEC9B272DF4A77DA14C05E1F98D4F8D84D4B89F177343E49C`
+> 代码行数：363
 
 save 仅在曲包的八类 visuals 接受 Crop。阶段目录内生成独立 PNG，提交前后检查原图摘要。复用原 publish 备份、冲突和回滚流程。非裁剪资源沿用原路径。
 
@@ -11,3 +11,9 @@ save 仅在曲包的八类 visuals 接受 Crop。阶段目录内生成独立 PNG
 ## 2026-12-14 本轮变更与验证
 
 VISUALS 增加独立 backingImage，按多语路径与原保存事务提交。验证缺省不增图、覆盖失败回滚。
+
+## 2026-12-14 自制评级
+
+fields 读取难度表定数，prepare 校验输入与清空、移除槽位，在原编辑暂存中一次提交。
+
+静态核对范围为四槽元数据、默认关闭与新手打收录的相关调用。无每帧整库排序，无原生历史回填。未运行游戏或打包器。

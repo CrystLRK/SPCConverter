@@ -135,7 +135,9 @@ class NativeItem:
                     raise ValueError('原生导入目标文件与现有资源冲突：' + str(destination.relative_to(target)))
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(file, destination)
-        if refs != before:
+        if 'constant' in raw:
+            raw['constant'] = [value if refs[i] else None for i, value in enumerate(raw['constant'])]
+        if refs != before or raw.get('constant') != self.source.raw.get('constant'):
             raw['chart'] = refs if isinstance(original, list) else refs[3]
             (target / 'if').write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding='utf-8')
         validate_configured_charts(target, raw, expected)

@@ -446,17 +446,19 @@ class ImportWindow:
             ttk.Label(resources,text=label).grid(row=row,column=0,sticky='w',padx=(0,10),pady=5);ttk.Entry(resources,textvariable=self.fields[key]).grid(row=row,column=1,sticky='ew',pady=5);ttk.Button(resources,text='选择',style='Compact.TButton',command=lambda k=key,t=kind:self.browse_path(self.fields[k],t)).grid(row=row,column=2,padx=(8,0))
         for row,(key,label) in enumerate([('preview_start','预览开始（秒）'),('preview_end','预览结束（秒）')],start=4):
             ttk.Label(resources,text=label).grid(row=row,column=0,sticky='w',pady=5);ttk.Entry(resources,textvariable=self.fields[key],width=16).grid(row=row,column=1,sticky='w',pady=5)
-        diffs=pages['difficulties'];diffs.columnconfigure(2,weight=2);diffs.columnconfigure(6,weight=2);self.slots={};self.diff_fields={}
-        for column,label in enumerate(['导入','难度','谱面','','Rating','角标','背景','']):ttk.Label(diffs,text=label).grid(row=0,column=column,sticky='w',padx=(0,8),pady=(0,14))
+        diffs=pages['difficulties'];diffs.columnconfigure(2,weight=2);diffs.columnconfigure(7,weight=2);self.slots={};self.diff_fields={}
+        for column,label in enumerate(['导入','难度','谱面','','Rating','定数','角标','背景','']):ttk.Label(diffs,text=label).grid(row=0,column=column,sticky='w',padx=(0,8),pady=(0,14))
         originals={d.index:d for d in p.difficulties}
         for slot,label in DIFFICULTY_SLOTS:
             slot=int(slot);d=originals.get(slot);included=tk.BooleanVar(value=d is not None and not d.is_empty);self.slots[slot]=included
-            row_values={'chart':str(d.chart or '') if d else '', 'rating':str(d.rating) if d else '0','indicator':d.level_section_indicator if d else '?','background':str(d.background or '') if d else ''}
+            row_values={'constant':'','chart':str(d.chart or '') if d else '', 'rating':str(d.rating) if d else '0','indicator':d.level_section_indicator if d else '?','background':str(d.background or '') if d else ''}
             fields={key:tk.StringVar(value=value) for key,value in row_values.items()};self.diff_fields[slot]=fields;row=slot+1
             ttk.Checkbutton(diffs,variable=included).grid(row=row,column=0,sticky='w',pady=5);ttk.Label(diffs,text=label).grid(row=row,column=1,sticky='w',padx=(0,10))
             ttk.Entry(diffs,textvariable=fields['chart'],width=20).grid(row=row,column=2,sticky='ew',padx=(0,6));ttk.Button(diffs,text='选择',style='Compact.TButton',command=lambda v=fields['chart'],i=included:self.browse_path(v,'chart',i)).grid(row=row,column=3,padx=(0,10))
-            ttk.Entry(diffs,textvariable=fields['rating'],width=6).grid(row=row,column=4,padx=(0,8));ttk.Entry(diffs,textvariable=fields['indicator'],width=12).grid(row=row,column=5,padx=(0,10))
-            ttk.Entry(diffs,textvariable=fields['background'],width=20).grid(row=row,column=6,sticky='ew',padx=(0,6));ttk.Button(diffs,text='选择',style='Compact.TButton',command=lambda v=fields['background']:self.browse_path(v,'background')).grid(row=row,column=7)
+            ttk.Entry(diffs,textvariable=fields['constant'],width=6).grid(row=row,column=5,padx=(0,8))
+            ttk.Entry(diffs,textvariable=fields['rating'],width=6).grid(row=row,column=4,padx=(0,8));ttk.Entry(diffs,textvariable=fields['indicator'],width=9).grid(row=row,column=6,padx=(0,10))
+            ttk.Entry(diffs,textvariable=fields['background'],width=15).grid(row=row,column=7,sticky='ew',padx=(0,6));ttk.Button(diffs,text='选择',style='Compact.TButton',command=lambda v=fields['background']:self.browse_path(v,'background')).grid(row=row,column=8)
+        ttk.Label(diffs, text="定数可留空。请填写正数，最多一位小数，例如 12.5。").grid(row=5, column=0, columnspan=9, sticky="w", pady=(10, 0))
         bg=pages['background'];bg.columnconfigure(1,weight=1);bg.rowconfigure(0,weight=1)
         self.bg_list=tk.Listbox(bg,font=('Microsoft YaHei UI',10),width=30,exportselection=False);self.bg_list.grid(row=0,column=0,sticky='nsew',padx=(0,14));self.bg_list.bind('<<ListboxSelect>>',self.preview_candidate)
         for item in candidates:self.bg_list.insert('end',item.name)

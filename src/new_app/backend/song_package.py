@@ -558,6 +558,14 @@ def build_config(
         jacket_large_name, jacket_small_name, preview_end,
     )
     config = render_template(profile.template, context)
+    constants = [None] * 4
+    for item in spec.difficulties:
+        if item.slot in chart_stems and item.constant is not None:
+            from if_validation import validate_constant
+            validate_constant(item.constant)
+            constants[item.slot] = item.constant
+    if any(constants):
+        config["constant"] = constants
     if spec.difficulty_style is not None:
         if not isinstance(spec.difficulty_style, list) or len(spec.difficulty_style) != 4:
             raise ConversionError("difficulty_style 需要四个槽位。")
@@ -817,6 +825,19 @@ def _export_song(
                 incoming_config,
                 {item.slot for item in selected},
             )
+            if isinstance(old_config, dict) and "constant" in old_config:
+                # A replaced chart must not inherit a previous constant, even on blank input.
+                previous = old_config["constant"]
+                if not isinstance(previous, list) or len(previous) != 4:
+                    raise ConversionError("原有歌曲的 constant 需要四个槽位。")
+                constants = list(previous)
+                incoming_constants = incoming_config.get("constant", [None] * 4)
+                for item in selected:
+                    constants[item.slot] = incoming_constants[item.slot]
+                if any(value is not None for value in constants):
+                    merged_config["constant"] = constants
+                else:
+                    merged_config.pop("constant", None)
             _prepare_chart_merge(
                 merge_stage, old_config, incoming_config,
                 {item.slot for item in selected}, chart_stems,

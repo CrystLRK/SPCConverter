@@ -7,6 +7,7 @@ from studio_project import load_studio_source,StudioProject,find_chart_name_conf
 from falsum_project import load_falsum_project
 from automatic_ids import AutomaticSongId
 from extension_options import ExtensionEdits
+from if_validation import parse_constant
 from pack_library import load_studio_sky_alpha
 from song_package import DifficultyInput,export_song_package,export_song_folder,_normalized_song_spec,physical_chart_names
 
@@ -17,6 +18,7 @@ class DifficultyEdit:
     rating: int
     indicator: str
     background: Path | None
+    constant: float | None = None
 
 @dataclass(frozen=True)
 class ImportEdits:
@@ -55,7 +57,8 @@ def read_import_edits(fields,rows,extension=None):
         try:rating=int(str(row['rating']).strip() or '0')
         except ValueError:raise ValueError('Rating 请填写非负整数。') from None
         if rating<0:raise ValueError('Rating 请填写非负整数。')
-        selected.append(DifficultyEdit(slot,file_value(row['chart'],'谱面',True),rating,str(row['indicator']).strip() or str(rating),file_value(row['background'],'难度背景')))
+        selected.append(DifficultyEdit(slot,file_value(row['chart'],'谱面',True),rating,str(row['indicator']).strip() or str(rating),file_value(row['background'],'难度背景'),
+                                       parse_constant(row.get('constant', ''))))
     if not selected:raise ValueError('请选择一个难度。')
     start=seconds(fields['preview_start'],'预览开始');end=seconds(fields['preview_end'],'预览结束',True)
     return ImportEdits(str(fields['chart_designer']).strip(),str(fields['jacket_designer']).strip(),
@@ -136,7 +139,7 @@ def import_project(source: Source,service,pack,*,identity,title,artist,slots,bac
         spec.preview_audio=edits.preview_audio;spec.preview_start_seconds=edits.preview_start;spec.preview_end_seconds=edits.preview_end
         extension = edits.extension or ExtensionEdits()
         spec.difficulties = [
-            DifficultyInput(slot=row.slot, chart=row.chart, rating=row.rating,
+            DifficultyInput(slot=row.slot, chart=row.chart, rating=row.rating, constant=row.constant,
                             level_section_indicator=row.indicator, background=row.background,
                             only_anomaly=extension.screens.get(row.slot))
             for row in edits.difficulties

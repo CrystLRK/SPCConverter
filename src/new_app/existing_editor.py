@@ -103,7 +103,7 @@ def fields(snapshot):
             add('info', (key,), label)
         add('info', ('charter',), '谱师', default=[''] * 4)
         section_key = 'sp' if 'sp' in raw or 'level_section_indicator' not in raw else 'level_section_indicator'
-        for key, label, kind in [('chart','谱面','chart'),('lv','Rating','integer'),(section_key,'角标','text'),('background','背景','background')]:
+        for key, label, kind in [('chart','谱面','chart'),('lv','Rating','integer'),('constant','定数','constant'),(section_key,'角标','text'),('background','背景','background')]:
             values = difficulty_values(raw, key)
             for slot, value in enumerate(values):
                 shown = '' if value is None else str(value)
@@ -256,6 +256,9 @@ def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, ta
                 try: value = int(value)
                 except ValueError: raise ValueError(field['label'] + '请填写整数。') from None
                 if path[0] == 'lv' and value < 0: raise ValueError('Rating 请填写非负整数。')
+            elif kind == 'constant':
+                from if_validation import parse_constant
+                value = parse_constant(value)
             elif kind == 'time':
                 try: value = float(value)
                 except ValueError: raise ValueError('请填写预览秒数。') from None
@@ -324,7 +327,7 @@ def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, ta
             elif kind == 'text' and not str(value).strip() and not (snap['kind'] == 'pack' and path[0] in ('artist', 'description')):
                 if len(path) == 1 and path[0] in ('charter', 'illust'): value = None
                 else: raise ValueError('请填写' + field['label'] + '。')
-            if len(path)==2 and isinstance(path[1],int) and path[0] in ('chart','lv','sp','level_section_indicator','background') and not isinstance(raw.get(path[0]),list):
+            if len(path)==2 and isinstance(path[1],int) and path[0] in ('chart','lv','constant','sp','level_section_indicator','background') and not isinstance(raw.get(path[0]),list):
                 raw[path[0]]=difficulty_values(raw,path[0])
             set_at(raw, path, value)
         if snap['kind'] == 'song':
@@ -332,6 +335,18 @@ def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, ta
             if isinstance(chart, str): chart = [None, None, None, chart]
             if not isinstance(chart, list) or len(chart) != 4 or not any(chart):
                 raise ValueError('请至少保留一个谱面。')
+            if 'constant' in raw:
+                from if_validation import validate_constant
+                constants = raw['constant']
+                if not isinstance(constants, list) or len(constants) != 4:
+                    raise ValueError('constant 需要四个难度槽位。')
+                for i, ref in enumerate(chart):
+                    path = ('constant', i)
+                    if not ref or (('chart', i) in changes and path not in changes):
+                        constants[i] = None
+                    validate_constant(constants[i])
+                if not any(constants):
+                    raw.pop('constant')
             if extension is not None:
                 _apply_extension_edits(stage, raw, extension)
             from song_package import validate_configured_charts

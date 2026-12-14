@@ -18,6 +18,7 @@ class DifficultyInput:
     background: Path | None = None
     only_anomaly: bool | None = None
     studio_sky_alpha: bool = False
+    constant: float | None = None
 
 
 @dataclass

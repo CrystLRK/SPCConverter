@@ -51,29 +51,38 @@ class ExistingWindow:
         self.crop_traces = []
         descriptors=fields(snapshot)
         if snapshot['kind']=='song':
-            table=pages['difficulties'];table.columnconfigure(1,weight=0);table.columnconfigure(2,weight=2);table.columnconfigure(6,weight=2)
-            for column,label in enumerate(['启用','难度','谱面','','Rating','角标','背景','']):
+            table=pages['difficulties'];table.columnconfigure(1,weight=0);table.columnconfigure(2,weight=2);table.columnconfigure(7,weight=2)
+            for column,label in enumerate(['启用','难度','谱面','','Rating','定数','角标','背景','']):
                 ttk.Label(table,text=label).grid(row=0,column=column,sticky='w',padx=(0,8),pady=(0,14))
             section='sp' if any(f['path'][0]=='sp' for f in descriptors) else 'level_section_indicator'
             for slot,label in enumerate(('MIN','EVO','ULT','FBD')):
                 row=slot+1;controls={}
-                for key in ('chart','lv',section,'background'):
+                for key in ('chart','lv','constant',section,'background'):
                     field=next(f for f in descriptors if f['path']==(key,slot))
                     var=tk.StringVar(value=field['initial']);self.variables[field['path']]=(var,field);controls[key]=var
                 included=tk.BooleanVar(value=bool(controls['chart'].get()))
                 def toggle(v=controls['chart'],enabled=included,original=controls['chart'].get()):
                     v.set(original if enabled.get() else '')
                 ttk.Checkbutton(table,variable=included,command=toggle).grid(row=row,column=0,sticky='w',pady=5)
-                controls['chart'].trace_add('write',lambda *_args,v=controls['chart'],enabled=included:enabled.set(bool(v.get())))
+                def chart_changed(*_, v=controls['chart'], enabled=included, constant=controls['constant'],
+                                  original=controls['chart'].get(), initial=controls['constant'].get()):
+                    enabled.set(bool(v.get()))
+                    if v.get() == original:
+                        constant.set(initial)
+                    elif constant.get() == initial:
+                        constant.set('')
+                controls['chart'].trace_add('write', chart_changed)
                 ttk.Label(table,text=label).grid(row=row,column=1,sticky='w',padx=(0,10))
                 ttk.Entry(table,textvariable=controls['chart'],width=16).grid(row=row,column=2,sticky='ew',padx=(0,6))
                 field=self.variables[('chart',slot)][1]
                 ttk.Button(table,text='选择',style='Compact.TButton',command=lambda v=controls['chart'],f=field:self.browse(v,f)).grid(row=row,column=3,padx=(0,10))
+                ttk.Entry(table,textvariable=controls['constant'],width=6).grid(row=row,column=5,padx=(0,8))
                 ttk.Entry(table,textvariable=controls['lv'],width=6).grid(row=row,column=4,padx=(0,8))
-                ttk.Entry(table,textvariable=controls[section],width=12).grid(row=row,column=5,padx=(0,10))
-                ttk.Entry(table,textvariable=controls['background'],width=16).grid(row=row,column=6,sticky='ew',padx=(0,6))
+                ttk.Entry(table,textvariable=controls[section],width=9).grid(row=row,column=6,padx=(0,10))
+                ttk.Entry(table,textvariable=controls['background'],width=16).grid(row=row,column=7,sticky='ew',padx=(0,6))
                 field=self.variables[('background',slot)][1]
-                ttk.Button(table,text='选择',style='Compact.TButton',command=lambda v=controls['background'],f=field:self.browse(v,f)).grid(row=row,column=7)
+                ttk.Button(table,text='选择',style='Compact.TButton',command=lambda v=controls['background'],f=field:self.browse(v,f)).grid(row=row,column=8)
+            ttk.Label(table, text="定数可留空。请填写正数，最多一位小数，例如 12.5。").grid(row=5, column=0, columnspan=9, sticky="w", pady=(10, 0))
         self.extension = None
         if snapshot['kind'] == 'song':
             from extension_options import ExtensionOptions
@@ -205,6 +214,11 @@ class ExistingWindow:
     def submit(self):
         if self.app.busy: return
         changes = {path:var.get() for path,(var,field) in self.variables.items() if var.get() != field['initial']}
+        # Explicitly include a re-entered value even if the previous chart had the same constant.
+        for slot in range(4):
+            if ('chart', slot) in changes:
+                key = ('constant', slot)
+                changes[key] = self.variables[key][0].get()
         changes.update(self.crops)
         target_pack=self.pack_map[self.pack_var.get()] if self.pack_var is not None else None
         try:

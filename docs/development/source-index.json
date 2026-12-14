@@ -91,14 +91,14 @@
   },
   {
     "source": "src/new_app/existing_gui.py",
-    "sha256": "800CD05BF1BCD4AD380343B1D54C607DF047ACC0D3E94BFC4759C8B6E00E840E",
-    "lines": 265,
+    "sha256": "871D64A204C813129F18240780E8B57ADAE032D471EDC1A101257ADF08D03751",
+    "lines": 279,
     "document": "files/SPCConverter/new_app/existing_gui.md"
   },
   {
     "source": "src/new_app/existing_editor.py",
-    "sha256": "D6EA8E3ADFDE1B7475D178AE72A495F8088ED7CBC59379BD8B448A92D769586C",
-    "lines": 348,
+    "sha256": "5B9CE152E8193DAAEC9B272DF4A77DA14C05E1F98D4F8D84D4B89F177343E49C",
+    "lines": 363,
     "document": "files/SPCConverter/new_app/existing_editor.md"
   },
   {
@@ -112,5 +112,47 @@
     "sha256": "C022514C9FF8FEB3A6EF430F3AFFCD3D22443318F7CDDF859D1D019A8F063070",
     "lines": 249,
     "document": "files/SPCConverter/new_app/pack_crop_dialog.md"
+  },
+  {
+    "source": "src/new_app/BACKEND_SNAPSHOT.json",
+    "document": "files/SPCConverter/new_app/BACKEND_SNAPSHOT.md",
+    "sha256": "C4DD6029F2580ECFEB225214B12157D7C0B9634E8A27AF24D44B26CFE1F080C2",
+    "lines": 45
+  },
+  {
+    "source": "src/new_app/backend/song_models.py",
+    "document": "files/SPCConverter/new_app/backend/song_models.md",
+    "sha256": "0C453A6F0E7BA29646989046FBA8571311E55CC4EE1C5A38EA96338B3E4B79C2",
+    "lines": 83
+  },
+  {
+    "source": "src/new_app/backend/song_package.py",
+    "document": "files/SPCConverter/new_app/backend/song_package.md",
+    "sha256": "D2CD6D6127256730CEEFEAB3D6A1242CBF8E1FA2484A91859E9FFD8E53430431",
+    "lines": 1214
+  },
+  {
+    "source": "src/new_app/if_validation.py",
+    "document": "files/SPCConverter/new_app/if_validation.md",
+    "sha256": "072991C64CCF36172AB3301893A4344D597851052B42DB06E88AA905A473D2A3",
+    "lines": 121
+  },
+  {
+    "source": "src/new_app/import_service.py",
+    "document": "files/SPCConverter/new_app/import_service.md",
+    "sha256": "8881F079399EEA483CF482A945157F630E66089CDDC92FF39531D60781FEED3A",
+    "lines": 162
+  },
+  {
+    "source": "src/new_app/native_gui.py",
+    "document": "files/SPCConverter/new_app/native_gui.md",
+    "sha256": "5087443716D7DAE922152A0BD7D6C2641FE0F95D144ED0496BF63E13D00BE955",
+    "lines": 618
+  },
+  {
+    "source": "src/new_app/package_sources.py",
+    "document": "files/SPCConverter/new_app/package_sources.md",
+    "sha256": "EA825E14BF45AE941814530D68B60DBAFEC67C1EABAEA4F4CE68CD2DBBD65878",
+    "lines": 248
   }
 ]
