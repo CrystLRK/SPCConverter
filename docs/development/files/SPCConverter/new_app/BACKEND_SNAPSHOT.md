@@ -1,8 +1,12 @@
 # BACKEND_SNAPSHOT.json
 
 > 源码：`src/new_app/BACKEND_SNAPSHOT.json`
-> SHA256：`C4DD6029F2580ECFEB225214B12157D7C0B9634E8A27AF24D44B26CFE1F080C2`
-> 代码行数：45
+> SHA256：`D6601E2EDA9122CAF383245066BF6FCB7E260F1C95329D9400E453396CE5403B`
+> 代码行数：46
+
+## 2026-12-17 发行包内置转换规则
+
+登记内置后端 rule_data、special_screen、scene_program 的源码 SHA256。构建时复制供版本追溯，不参与选曲与游戏版本判断。检查摘要与源码一致。
 
 ## 2026-12-14 自制评级
 

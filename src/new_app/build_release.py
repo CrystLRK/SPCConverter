@@ -6,12 +6,25 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
+
+from backend.rule_data import INPUTS
 
 BASE = Path(__file__).resolve().parent
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest().upper()
+
+
+def compiler_tables():
+    tables = {}
+    for name, relative in INPUTS.items():
+        data = (BASE / 'data' / relative).read_bytes()
+        if not isinstance(json.loads(data), dict):
+            raise ValueError('Invalid compiler input: ' + relative)
+        tables[name] = data
+    return tables
 
 
 def main():
@@ -27,7 +40,6 @@ def main():
         '--noconfirm', '--onedir', '--windowed',
         '--name', 'SPCConverterNEW', '--paths', str(BASE / 'backend'),
         '--add-data', f'{BASE / "config_profiles.json"};.',
-        '--add-data', f'{BASE / "data"};data',
         '--add-data', f'{BASE / "BACKEND_SNAPSHOT.json"};.',
         '--collect-all', 'UnityPy',
         '--collect-all', '_soundfile_data',
@@ -37,7 +49,6 @@ def main():
         '--distpath', str(BASE / 'dist'),
         '--workpath', str(BASE / 'build'),
         '--specpath', str(BASE / 'build-spec'),
-        str(BASE / 'entry.py'),
     ]
     # Python module discovery does not collect package-local JSON or CPU-selected
     # extension variants. Include their runtime files at the original paths.
@@ -62,8 +73,15 @@ def main():
             for filename in ('COPYRIGHT', 'LICENSE-APACHE', 'LICENSE-MIT', 'NOTICE'):
                 asset = package_root / 'json' / filename
                 command.extend(['--add-data', f'{asset};archspec/json'])
-    with (BASE / 'BUILD_RELEASE.txt').open('w', encoding='utf-8') as log:
-        subprocess.run(command, cwd=BASE, stdout=log, stderr=subprocess.STDOUT, check=True)
+    # Compile the exact rule bytes into PYZ. Never unpack them beside the app.
+    tables = compiler_tables()
+    with tempfile.TemporaryDirectory(dir=BASE, prefix='rules-') as directory:
+        module = Path(directory) / '_converter_rules.py'
+        module.write_text('TABLES = ' + repr(tables) + '\n', encoding='ascii')
+        command.extend(['--paths', directory, '--hidden-import', '_converter_rules',
+                        str(BASE / 'entry.py')])
+        with (BASE / 'BUILD_RELEASE.txt').open('w', encoding='utf-8') as log:
+            subprocess.run(command, cwd=BASE, stdout=log, stderr=subprocess.STDOUT, check=True)
     distribution = BASE / 'dist/SPCConverterNEW'
     packaged_dll = distribution / '_internal' / relative_dll
     if not packaged_dll.is_file() or digest(packaged_dll) != digest(dll):
@@ -74,20 +92,26 @@ def main():
         if not packaged.is_file() or digest(packaged) != digest(source):
             raise RuntimeError('Missing or changed runtime resource: ' + relative.as_posix())
         asset_checks.append({'path': relative.as_posix(), 'sha256': digest(packaged)})
-    # The unchanged backend consumes these from beside the executable.
-    shutil.copytree(BASE / 'data', distribution / 'data', dirs_exist_ok=True)
+    if any((root / 'data').exists() for root in (distribution, distribution / '_internal')):
+        raise RuntimeError('Unexpected external compiler tables')
     shutil.copy2(BASE / 'config_profiles.json', distribution / 'config_profiles.json')
     from PyInstaller.archive.readers import CArchiveReader
     archive = CArchiveReader(str(distribution / 'SPCConverterNEW.exe'))
     pyz_name = next(name for name in archive.toc if name.endswith('.pyz'))
-    modules = archive.open_embedded_archive(pyz_name).toc
-    required = ['falsum_sources', 'falsum_export', 'falsum_gui', 'soundfile', '_soundfile',
+    pyz = archive.open_embedded_archive(pyz_name)
+    modules = pyz.toc
+    required = ['rule_data', '_converter_rules', 'identity_contract', 'special_screen', 'scene_program',
+                'falsum_sources', 'falsum_export', 'falsum_gui', 'soundfile', '_soundfile',
                 'UnityPy.export.Texture2DConverter', 'UnityPy.export.AudioClipConverter',
                 'fmod_toolkit', 'fmod_toolkit.importer', 'pyfmodex', 'pyfmodex.fmodex']
     missing = [name for name in required if name not in modules]
     if missing:
         raise RuntimeError('Missing frozen modules: ' + ', '.join(missing))
+    constants = pyz.extract('_converter_rules').co_consts
+    if any(data not in constants for data in tables.values()):
+        raise RuntimeError('Embedded compiler input differs from source')
     report = {'distribution': str(distribution), 'dll_path': relative_dll.as_posix(),
+              'compiler_inputs': {k: hashlib.sha256(v).hexdigest().upper() for k, v in tables.items()},
               'dll_sha256': digest(dll), 'dll_bytes': dll.stat().st_size,
               'frozen_modules_present': required, 'runtime_assets': asset_checks,
               'application_launched': False}

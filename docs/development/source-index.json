@@ -116,8 +116,8 @@
   {
     "source": "src/new_app/BACKEND_SNAPSHOT.json",
     "document": "files/SPCConverter/new_app/BACKEND_SNAPSHOT.md",
-    "sha256": "C4DD6029F2580ECFEB225214B12157D7C0B9634E8A27AF24D44B26CFE1F080C2",
-    "lines": 45
+    "sha256": "D6601E2EDA9122CAF383245066BF6FCB7E260F1C95329D9400E453396CE5403B",
+    "lines": 46
   },
   {
     "source": "src/new_app/backend/song_models.py",
@@ -176,7 +176,31 @@
   {
     "source": "src/new_app/build_release.py",
     "document": "files/SPCConverter/new_app/build_release.md",
-    "sha256": "658E0E6974BDE7C83419B814549F062195B7D406327B5FD9B0BC985C9FCDD8EF",
-    "lines": 100
+    "sha256": "070F9CE20638F1254853C3BBD68C8AA578009C864199F909C3F5F02AA61BBBD9",
+    "lines": 124
+  },
+  {
+    "source": "src/new_app/identity_contract.py",
+    "document": "files/SPCConverter/new_app/identity_contract.md",
+    "sha256": "079428AE8B9CD395A9FC0D345E255CD07C33FF5A6B53031C865C6D5BDE854D13",
+    "lines": 38
+  },
+  {
+    "source": "src/new_app/backend/rule_data.py",
+    "document": "files/SPCConverter/new_app/backend/rule_data.md",
+    "sha256": "465D2C5EF016FFC10EF95F68EF891225AD0BDD458E949BD6DB5D7AF5A84D7734",
+    "lines": 17
+  },
+  {
+    "source": "src/new_app/backend/special_screen.py",
+    "document": "files/SPCConverter/new_app/backend/special_screen.md",
+    "sha256": "2CC686E59D3FC3BD2049DFF0C14C7D8AAAED98945AE35DC30340540624CCE4D0",
+    "lines": 138
+  },
+  {
+    "source": "src/new_app/backend/scene_program.py",
+    "document": "files/SPCConverter/new_app/backend/scene_program.md",
+    "sha256": "1208807D7B86563B187EA497FDF1CA6E60E50F7B15FE57E7A689C8500F834943",
+    "lines": 653
   }
 ]

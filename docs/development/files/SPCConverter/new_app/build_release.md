@@ -1,8 +1,12 @@
 # build_release.py
 
 > 源码：`src/new_app/build_release.py`
-> SHA256：`658E0E6974BDE7C83419B814549F062195B7D406327B5FD9B0BC985C9FCDD8EF`
-> 代码行数：100
+> SHA256：`070F9CE20638F1254853C3BBD68C8AA578009C864199F909C3F5F02AA61BBBD9`
+> 代码行数：124
+
+## 2026-12-17 发行包内置转换规则
+
+compiler_tables 只读开发树三项规则，临时生成 _converter_rules，由 PyInstaller 将原始字节编入 PYZ，完成或失败均释放临时目录。检查原生依赖和内置规则，不允许发行目录出现 data 或 _internal/data。config_profiles.json 仍供用户编辑。构建开销限一次读取，运行时无需落地。成品核查按三表摘要及外置路径进行。
 
 ## 2026-12-17 导出 Falsum 工程
 

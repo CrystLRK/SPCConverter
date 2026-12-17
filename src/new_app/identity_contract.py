@@ -1,13 +1,10 @@
 """Extension identity contracts, independent of filename normalization."""
-from pathlib import Path
 import json
-import sys
 import unicodedata
 from automatic_ids import validate_automatic_id
+from rule_data import rule_bytes
 
-_base = Path(getattr(sys, '_MEIPASS', Path(__file__).parent))
-_upper = {int(k): v for k, v in json.loads(
-    (_base / 'data/dotnet-ordinal-upper.json').read_text(encoding='utf-8-sig')).items()}
+_upper = {int(k): v for k, v in json.loads(rule_bytes('ordinal')).items()}
 
 
 def ordinal(value):
