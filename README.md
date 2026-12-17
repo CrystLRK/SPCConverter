@@ -14,7 +14,7 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 
 - 安装 Windows 版 *In Falsus* 正式版和与游戏版本匹配的 InFalsusExtension。
 - 完整解压发行包，运行 `SPCConverterNEW.exe`，同时保留同目录的 `_internal`、`data` 和 `config_profiles.json`。
-- 导入游戏、编辑曲库或从备份恢复前，请完全退出游戏。
+- 游戏运行时可以新建、编辑、导入、覆盖、删除和恢复歌曲或曲包。更改内部 ID、跨曲包移动歌曲或恢复备份时，如果需要改写成绩，请先退出游戏再重试。
 
 ## 快速开始
 
@@ -22,7 +22,8 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 2. 点击“导入歌曲”，选择工程文件、ZIP、Falsum 文件或歌曲文件夹。多首歌曲使用“批量导入”，整包使用“导入曲包”。
 3. 检查歌曲信息和内部 ID，选择要导入的难度、资源与背景。
 4. 选择目标曲包后点击“导入”。只需要歌曲文件时，选择“独立导出”。
-5. 导入完成后重新启动游戏，在对应曲包中打开歌曲。
+5. 点击「刷新曲库」旁的「启动游戏」。工具通过 Steam 启动识别到的 Steam 安装，手动选择的其他目录则直接启动其中的 `infalsus.exe`。
+6. 游戏已运行时，等工具完成写入，再回到游戏主菜单或选曲页，打开设置并点击「重载自制谱」。工具里的「刷新曲库」只更新工具自己的列表。
 
 ## 可导入的内容
 

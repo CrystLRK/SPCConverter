@@ -78,6 +78,8 @@ def migrate(document, old_pack, new_pack, old_song=None, new_song=None, choices=
             set_member(updated, 'songId', new_song)
             set_member(updated, 'baseName', base_name(new_song))
         moving.append((entry, updated))
+    if not moving:
+        return result
     moving_keys = {key(old) for old, updated in moving}
     collisions = []
     for old, updated in moving:
