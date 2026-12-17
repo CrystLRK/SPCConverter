@@ -14,6 +14,7 @@ import re
 import struct
 from pathlib import Path
 from typing import Any
+from rule_data import rule_bytes
 
 SCENE_FLAGS = (0x53434E << 8) | 4
 SCHEMA_VERSION = 1
@@ -105,7 +106,10 @@ def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict:
 
 
 def read_json(path: Path) -> dict:
-    data = path.read_bytes()
+    return _decode_json(path.read_bytes(), str(path))
+
+
+def _decode_json(data: bytes, path: str) -> dict:
     if len(data) > MAX_JSON_BYTES:
         _fail(str(path), "JSON超出64MiB上限")
     def invalid_constant(value: str) -> None:
@@ -125,8 +129,12 @@ def sidecar_path(chart: Path) -> Path:
 
 def load_catalog(target: dict, explicit: Path | None = None) -> dict:
     version = _id(target.get("catalogVersion"), "catalogVersion")
-    catalog_path = explicit or Path(__file__).resolve().parents[1] / "data" / "scene" / (version + ".json")
-    return read_json(catalog_path)
+    if explicit is not None:
+        return read_json(explicit)
+    catalog = _decode_json(rule_bytes('scene'), '内置 SCENE 资源目录')
+    if catalog.get('catalogVersion') != version:
+        _fail("catalog", f"缺少匹配的 SCENE 资源目录 {version}")
+    return catalog
 
 
 def is_marker(note: dict) -> bool:
