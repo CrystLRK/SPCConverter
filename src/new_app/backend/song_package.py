@@ -558,6 +558,9 @@ def build_config(
         jacket_large_name, jacket_small_name, preview_end,
     )
     config = render_template(profile.template, context)
+    # Omit blank input so a difficulty-only merge keeps the existing credit.
+    if profile.config_file == "if" and spec.copyright.strip():
+        config["copyright"] = spec.copyright.strip()
     constants = [None] * 4
     for item in spec.difficulties:
         if item.slot in chart_stems and item.constant is not None:

@@ -59,6 +59,7 @@ class SongPackageSpec:
     anomaly: Path | list[Path | None] | None = None
     difficulty_style: list[dict[str, object] | None] | None = None
     anomaly_edits: dict[int, Path | None] | None = None
+    copyright: str = ""
 
 
 @dataclass

@@ -32,6 +32,7 @@ class ImportEdits:
     preview_end: float | None
     difficulties: tuple[DifficultyEdit, ...]
     extension: ExtensionEdits | None = None
+    copyright: str = ""
 
 def read_import_edits(fields,rows,extension=None):
     def file_value(value,label,required=False):
@@ -64,7 +65,8 @@ def read_import_edits(fields,rows,extension=None):
     return ImportEdits(str(fields['chart_designer']).strip(),str(fields['jacket_designer']).strip(),
         file_value(fields['audio'],'歌曲音频',True),file_value(fields['jacket_large'],'封面大图'),
         file_value(fields['jacket_small'],'封面小图'),file_value(fields['preview_audio'],'预览音频'),
-        start,end if end is not None and end>start else None,tuple(selected),extension)
+        start,end if end is not None and end>start else None,tuple(selected),extension,
+        copyright=str(fields.get("copyright") or "").strip())
 
 @dataclass
 class Source:
@@ -135,6 +137,7 @@ def import_project(source: Source,service,pack,*,identity,title,artist,slots,bac
     if edits is not None:
         if set(slots)!={row.slot for row in edits.difficulties}:raise ValueError('请重新选择导入难度。')
         spec.chart_designer=edits.chart_designer;spec.jacket_designer=edits.jacket_designer
+        spec.copyright = edits.copyright
         spec.audio=edits.audio;spec.jacket_large=edits.jacket_large;spec.jacket_small=edits.jacket_small
         spec.preview_audio=edits.preview_audio;spec.preview_start_seconds=edits.preview_start;spec.preview_end_seconds=edits.preview_end
         extension = edits.extension or ExtensionEdits()
