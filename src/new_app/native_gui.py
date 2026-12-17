@@ -436,10 +436,10 @@ class ImportWindow:
         for key,label in [('info','歌曲信息'),('difficulties','难度'),('resources','资源与预览'),('background','背景')]:
             page=ttk.Frame(book,padding=12);book.add(page,text=label);pages[key]=page
         chart_author,jacket_author=p.author_defaults()
-        values={'chart_designer':chart_author,'jacket_designer':jacket_author,'audio':str(p.audio),'jacket_large':str(p.jacket or ''),'jacket_small':str(p.jacket or ''),'preview_audio':'','preview_start':str(p.preview_start_seconds),'preview_end':str(p.preview_end_seconds) if p.preview_end_seconds>p.preview_start_seconds else ''}
+        values={'chart_designer':chart_author,'jacket_designer':jacket_author,'copyright':'','audio':str(p.audio),'jacket_large':str(p.jacket or ''),'jacket_small':str(p.jacket or ''),'preview_audio':'','preview_start':str(p.preview_start_seconds),'preview_end':str(p.preview_end_seconds) if p.preview_end_seconds>p.preview_start_seconds else ''}
         self.fields={key:tk.StringVar(value=value) for key,value in values.items()}
         info=pages['info'];info.columnconfigure(1,weight=1)
-        for row,(label,var) in enumerate([('歌曲名称',self.title),('作曲',self.artist),('内部代号',self.identity),('谱师',self.fields['chart_designer']),('曲绘作者',self.fields['jacket_designer'])]):
+        for row,(label,var) in enumerate([('歌曲名称',self.title),('作曲',self.artist),('内部代号',self.identity),('谱师',self.fields['chart_designer']),('曲绘作者',self.fields['jacket_designer']),('版权（可选）',self.fields['copyright'])]):
             ttk.Label(info,text=label).grid(row=row,column=0,sticky='w',padx=(0,10),pady=5);ttk.Entry(info,textvariable=var).grid(row=row,column=1,sticky='ew',pady=5)
         resources=pages['resources'];resources.columnconfigure(1,weight=1)
         for row,(key,label,kind) in enumerate([('audio','歌曲音频','audio'),('jacket_large','封面大图','image'),('jacket_small','封面小图','image'),('preview_audio','预览音频','audio')]):

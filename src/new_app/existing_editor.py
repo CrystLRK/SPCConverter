@@ -101,6 +101,10 @@ def fields(snapshot):
     else:
         for key, label in [('name', '歌曲名称'), ('composer', '作曲'), ('illust', '曲绘作者')]:
             add('info', (key,), label)
+        credit = raw.get('copyright')
+        result.append({'page': 'info', 'path': ('copyright',), 'label': '版权（可选）',
+                       'kind': 'text', 'initial': credit if isinstance(credit, str) else '',
+                       'original': credit})
         add('info', ('charter',), '谱师', default=[''] * 4)
         section_key = 'sp' if 'sp' in raw or 'level_section_indicator' not in raw else 'level_section_indicator'
         for key, label, kind in [('chart','谱面','chart'),('lv','Rating','integer'),('constant','定数','constant'),(section_key,'角标','text'),('background','背景','background')]:
@@ -252,7 +256,12 @@ def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, ta
             field = descriptors[path]
             if value == field['initial']: continue
             kind = field['kind']
-            if kind == 'integer':
+            if path == ('copyright',):
+                value = value.strip()
+                if not value:
+                    raw.pop('copyright', None)
+                    continue
+            elif kind == 'integer':
                 try: value = int(value)
                 except ValueError: raise ValueError(field['label'] + '请填写整数。') from None
                 if path[0] == 'lv' and value < 0: raise ValueError('Rating 请填写非负整数。')
