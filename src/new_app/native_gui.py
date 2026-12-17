@@ -423,8 +423,15 @@ class App:
 
     def tools_menu(self):
         menu=tk.Menu(self.root,tearoff=False);menu.add_command(label='SPC 格式互转…',command=lambda:ConverterWindow(self));menu.add_command(label='独立导出源工程…',command=self.pick_file)
+        menu.add_command(label='导出 Falsum 工程…',command=self.export_falsum)
         menu.add_command(label='设置…',command=self.converter_settings)
         menu.add_separator();menu.add_command(label='编辑记录与恢复',command=self.edit_history);menu.add_command(label='恢复未完成编辑',command=self.recover_edits);menu.add_command(label='删除记录与恢复…',command=self.restore_dialog);menu.tk_popup(self.more_btn.winfo_rootx(),self.more_btn.winfo_rooty()+self.more_btn.winfo_height())
+
+    def export_falsum(self):
+        if self.busy:return
+        if not self.service:self.choose_game();return
+        from falsum_gui import ExportWindow
+        ExportWindow(self,dialog)
 
     def converter_settings(self):
         window = dialog(self.root, '设置', 520, 168)

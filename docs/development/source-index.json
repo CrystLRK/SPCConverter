@@ -146,13 +146,37 @@
   {
     "source": "src/new_app/native_gui.py",
     "document": "files/SPCConverter/new_app/native_gui.md",
-    "sha256": "5087443716D7DAE922152A0BD7D6C2641FE0F95D144ED0496BF63E13D00BE955",
-    "lines": 618
+    "sha256": "FCD56867A6543C82B6ABDB73836FD4B9E95C9526B38C529ACB42E20668A7D60D",
+    "lines": 661
   },
   {
     "source": "src/new_app/package_sources.py",
     "document": "files/SPCConverter/new_app/package_sources.md",
     "sha256": "EA825E14BF45AE941814530D68B60DBAFEC67C1EABAEA4F4CE68CD2DBBD65878",
     "lines": 248
+  },
+  {
+    "source": "src/new_app/falsum_sources.py",
+    "document": "files/SPCConverter/new_app/falsum_sources.md",
+    "sha256": "6511D5928F741E9ABC97BA91F166E708A9E1350CE84BDB89EE5EF9A9AB892657",
+    "lines": 275
+  },
+  {
+    "source": "src/new_app/falsum_export.py",
+    "document": "files/SPCConverter/new_app/falsum_export.md",
+    "sha256": "11FDA1FA977B893378A02A6C59B8626F11BF8E63089051C109C114510C9CC7F2",
+    "lines": 273
+  },
+  {
+    "source": "src/new_app/falsum_gui.py",
+    "document": "files/SPCConverter/new_app/falsum_gui.md",
+    "sha256": "57370A1A2B5F3EACE4332CF7A25C809DEB9A476147FD6983D2B35DCE254E881D",
+    "lines": 230
+  },
+  {
+    "source": "src/new_app/build_release.py",
+    "document": "files/SPCConverter/new_app/build_release.md",
+    "sha256": "658E0E6974BDE7C83419B814549F062195B7D406327B5FD9B0BC985C9FCDD8EF",
+    "lines": 100
   }
 ]
