@@ -30,6 +30,8 @@ def main():
         '--add-data', f'{BASE / "data"};data',
         '--add-data', f'{BASE / "BACKEND_SNAPSHOT.json"};.',
         '--collect-all', 'UnityPy',
+        '--collect-all', '_soundfile_data',
+        '--copy-metadata', 'soundfile',
         '--hidden-import', 'fmod_toolkit', '--hidden-import', 'pyfmodex',
         '--add-binary', f'{dll};{relative_dll.parent.as_posix()}',
         '--distpath', str(BASE / 'dist'),
@@ -41,12 +43,14 @@ def main():
     # extension variants. Include their runtime files at the original paths.
     runtime_assets = []
     for name in ('UnityPy', 'fmod_toolkit', 'pyfmodex', 'archspec',
-                 'astc_encoder', 'etcpak', 'texture2ddecoder'):
+                 'astc_encoder', 'etcpak', 'texture2ddecoder', '_soundfile_data'):
         spec = importlib.util.find_spec(name)
         if spec is None or spec.origin is None:
             raise RuntimeError('Missing build dependency: ' + name)
         package_root = Path(spec.origin).parent
         command.extend(['--collect-submodules', name])
+        if name == '_soundfile_data':
+            command.extend(['--add-data', f'{package_root / "COPYING"};_soundfile_data'])
         for asset in sorted(package_root.rglob('*')):
             if not asset.is_file() or asset.suffix.lower() not in ('.dll', '.pyd', '.json', '.tpk'):
                 continue
@@ -77,7 +81,8 @@ def main():
     archive = CArchiveReader(str(distribution / 'SPCConverterNEW.exe'))
     pyz_name = next(name for name in archive.toc if name.endswith('.pyz'))
     modules = archive.open_embedded_archive(pyz_name).toc
-    required = ['UnityPy.export.Texture2DConverter', 'UnityPy.export.AudioClipConverter',
+    required = ['falsum_sources', 'falsum_export', 'falsum_gui', 'soundfile', '_soundfile',
+                'UnityPy.export.Texture2DConverter', 'UnityPy.export.AudioClipConverter',
                 'fmod_toolkit', 'fmod_toolkit.importer', 'pyfmodex', 'pyfmodex.fmodex']
     missing = [name for name in required if name not in modules]
     if missing:
