@@ -14,7 +14,7 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 
 - 安装 Windows 版 *In Falsus* 正式版和与游戏版本匹配的 InFalsusExtension。
 - 完整解压发行包，运行 `SPCConverterNEW.exe`，同时保留同目录的 `_internal`、`data` 和 `config_profiles.json`。
-- 导入游戏、编辑曲库或从备份恢复前，请完全退出游戏。
+- 游戏运行时可以新建、编辑、导入、覆盖、删除和恢复歌曲或曲包。更改内部 ID、跨曲包移动歌曲或恢复备份时，如果需要改写成绩，请先退出游戏再重试。
 
 ## 快速开始
 
@@ -22,7 +22,8 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 2. 点击“导入歌曲”，选择工程文件、ZIP、Falsum 文件或歌曲文件夹。多首歌曲使用“批量导入”，整包使用“导入曲包”。
 3. 检查歌曲信息和内部 ID，选择要导入的难度、资源与背景。
 4. 选择目标曲包后点击“导入”。只需要歌曲文件时，选择“独立导出”。
-5. 导入完成后重新启动游戏，在对应曲包中打开歌曲。
+5. 点击「刷新曲库」旁的「启动游戏」。工具通过 Steam 启动识别到的 Steam 安装，手动选择的其他目录则直接启动其中的 `infalsus.exe`。
+6. 游戏已运行时，等工具完成写入，再回到游戏主菜单或选曲页，打开设置并点击「重载自制谱」。工具里的「刷新曲库」只更新工具自己的列表。
 
 ## 可导入的内容
 
@@ -35,56 +36,6 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 
 - 歌曲和试听音频：OGG、WAV、MP3。
 - 背景：PNG、JPG / JPEG、WEBP、MP4。
-
-## InFalsusExtension 1.0.0 谱面与异象片头
-
-Windows 候选支持时间组透明度和仅重演时播放的 SCREEN。可用“SPC 格式互转”在 SPC V0、SPC V1 和 JSON 之间往返。新增效果需要 InFalsusExtension 1.0.0。
-
-在谱头写入 `#config ONLY_ANOMALY=true` 后，本谱面里的 SCREEN 效果只在游戏开启异象重演时播放。缺省或设置为 `false` 时，SCREEN 按原有规则播放。分组透明度使用 `scenecontrol(time_ms,alpha,groupId,durationMs,alphaByte)`，目标是显式声明的非主数字组或具名组。过渡时长以毫秒计，`alphaByte` 取 0–255，作为组内音符现有透明度的乘数。
-
-Alpha 目标必须在同一份明文谱面中声明。可以引用后文声明的组。数字只匹配显式数字组，具名组使用声明的名称。同组命令按作者时间生效，作者时间相同时按明文出现顺序生效。不同作者时间折为同一整数毫秒时，仍保持原先后。
-
-Alpha 引用不含音符和组速的空组时，推荐用 `timinggroup(id) { ... }` 声明。兼容写法 `timinggroup(id)` 仍可正向转换，但若二进制中没有可供恢复的组信息，导出明文时会提示目标组缺少声明。请保留原明文谱面。
-
-```text
-#config ONLY_ANOMALY=true
-chart(120,4)
-scenecontrol(1000,alpha,1,500,128)
-scenecontrol(1000,screen,chronophobia.cell,0.5,700)
-timinggroup(1) {
-    track(0,1)
-    tap(1500,2,1)
-}
-```
-
-自制谱异象片头在歌曲 `if` 的顶层用可选的 `anomaly` 字段配置。路径以歌曲文件夹为起点，媒体为 MP4。一条路径供全部难度共用。数组固定按 MIN、EVO、ULT、FBD 排列，用 `null` 留空。以下是两种写法的字段示例。
-
-```json
-{"anomaly":"videos/opening.mp4"}
-```
-
-```json
-{"anomaly":["videos/min.mp4",null,"videos/ult.mp4",null]}
-```
-
-- 使用“导入曲包”或“批量导入”载入已有 `if` 的歌曲，工具会随歌曲保留片头配置和包内文件。已安装的歌曲可在“编辑 → 资源”按难度选择或清空片头。
-- 片头路径无效、文件缺失或为空时，导入提示片头不可用，合法谱面仍可导入。可读但无法解码的文件由游戏播放时处理。重演开启时，缺失或无法播放片头的谱面仍会按重演设置播放符合条件的 SCREEN。
-
-Studio+ 的天空区透明度转换默认开启，可从设置中关闭。它在导入 Studio+ 工程到游戏时换算显式八位 SkyArea 颜色的不透明度。
-
-## 歌曲版权
-
-在导入单曲或编辑歌曲的「歌曲信息」页填写「版权（可选）」。歌曲 `if` 顶层保存为 `"copyright": "© 2026 Example Records"`，全部难度共用，显示在选曲页大卡片右下角。© 等符号请自行填写。
-
-新歌留空时省略该字段。补导难度时留空会保留原版权，填写新内容会更新整首歌。要移除版权，请编辑已有歌曲，清空该栏并保存。
-
-## 自制谱定数
-
-导入单曲或编辑已有歌曲时，在「难度」页分别填写各档的「定数」。可留空，填写时须为正数，最多一位小数，例如 `12.5`。Rating 仍是等级，角标仍用于显示，两者都不会自动生成定数。
-
-歌曲 `if` 中的可选字段 `"constant": [null, 8, 10.5, 12.5]` 依次对应 MIN、EVO、ULT、FBD，`null` 表示该档不参与评级。只导入部分难度时保留未替换难度的定数。旧包可不添加此字段。
-
-游戏端默认关闭自制评级。将 InFalsusExtension 配置中的 `EnableCustomRating` 设为 `true` 并重启后，可在设置中查看「自制 B30」。只计开启后有定数的正常手打完局，不补录旧成绩。
 
 ## 导入行为
 

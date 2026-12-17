@@ -1,5 +1,6 @@
 from __future__ import annotations
 import sys,os,json,queue,threading,uuid,traceback
+from time import monotonic
 from pathlib import Path
 BASE=Path(getattr(sys,'_MEIPASS',Path(__file__).parent))
 sys.path.insert(0,str(BASE/'backend'))
@@ -77,6 +78,7 @@ def dialog(parent,title,width=650,height=450):
 class App:
     def __init__(self,root,game_root=None):
         self.root=root;self.service=None;self.packs=[];self.current_pack=None;self.current_song=None;self.busy=False;self.messages=queue.Queue();self.keep=[]
+        self.game_active=False;self.launch_deadline=0.0
         root.title(TITLE);root.geometry('1280x800');root.minsize(1020,670);install_theme(root)
         root.columnconfigure(0,weight=1);root.rowconfigure(2,weight=1)
         header=ttk.Frame(root,padding=(20,15));header.grid(row=0,column=0,sticky='ew');header.columnconfigure(0,weight=1)
@@ -89,6 +91,8 @@ class App:
         ttk.Entry(loc,textvariable=self.game_var,state='readonly').grid(row=0,column=1,sticky='ew')
         self.choose_btn=ttk.Button(loc,text='选择目录',command=self.choose_game);self.choose_btn.grid(row=0,column=2,padx=(8,0))
         self.refresh_btn=ttk.Button(loc,text='刷新曲库',command=self.refresh);self.refresh_btn.grid(row=0,column=3,padx=(8,0))
+        self.launch_btn=ttk.Button(loc,text='启动游戏',command=self.launch_game,state='disabled')
+        self.launch_btn.grid(row=0,column=4,padx=(8,0))
         panes=ttk.PanedWindow(root,orient='horizontal');panes.grid(row=2,column=0,sticky='nsew',padx=20)
         left=ttk.Frame(panes,padding=12);center=ttk.Frame(panes,padding=12);details=ttk.Frame(panes,style='Surface.TFrame')
         panes.add(left,weight=2);panes.add(center,weight=6);panes.add(details,weight=3)
@@ -245,7 +249,10 @@ class App:
         preview(self.jacket_label,song.jacket if song else None,(225,225),self,'_jacket');preview(self.bg_label,song.background if song else None,(245,125),self,'_bg')
 
     def update_controls(self):
-        allowed=self.service is not None and not self.busy and not game_running() and not self.service.recovery_required
+        allowed=self.service is not None and not self.busy and not self.service.recovery_required
+        label = '游戏运行中' if self.game_active else ('启动中…' if self.launch_deadline else '启动游戏')
+        can_launch = allowed and not self.game_active and not self.launch_deadline
+        self.launch_btn.configure(text=label, state='normal' if can_launch else 'disabled')
         for control in [self.new_btn,self.del_pack_btn,self.del_song_btn,self.restore_btn,self.edit_pack_btn,self.edit_song_btn]:control.configure(state='normal' if allowed else 'disabled')
         if self.current_pack is None:self.edit_pack_btn.configure(state='disabled')
         if self.current_song is None:self.edit_song_btn.configure(state='disabled')
@@ -254,9 +261,38 @@ class App:
         self.open_btn.configure(state='normal' if self.current_song else 'disabled')
         for control in [self.choose_btn,self.refresh_btn,self.import_btn,self.more_btn]:control.configure(state='disabled' if self.busy else 'normal')
 
+    def launch_game(self):
+        if (self.service is None or self.busy or self.service.recovery_required
+                or self.game_active or self.launch_deadline):
+            return
+
+        def launched(requested):
+            if requested:
+                self.launch_deadline = monotonic() + 30
+            self.status.set('已发送启动请求' if requested else '游戏已在运行')
+            self.refresh_game_state()
+
+        self.run_job('正在启动游戏…', self.service.launch_game, launched)
+
+    def refresh_game_state(self):
+        self.game_active = game_running()
+        if self.game_active:
+            self.launch_deadline = 0.0
+            message = '游戏运行中，可正常管理曲库。修改完成后请在游戏设置中点击「重载自制谱」。'
+        elif self.launch_deadline and monotonic() < self.launch_deadline:
+            message = '正在等待游戏启动…'
+        else:
+            if self.launch_deadline:
+                self.launch_deadline = 0.0
+                if not self.busy:
+                    self.status.set('尚未检测到游戏进程，请检查启动状态或重试。')
+            message = '可导入和管理曲库'
+        self.game_state.set(message)
+        self.update_controls()
+
     def update_guard(self):
-        self.game_state.set('游戏运行中，可浏览曲库' if game_running() else '可导入和管理曲库')
-        self.update_controls();self.root.after(1800,self.update_guard)
+        self.refresh_game_state()
+        self.root.after(1800,self.update_guard)
 
     def create_pack(self,parent=None,done=None,package=None):
         if not self.service:return

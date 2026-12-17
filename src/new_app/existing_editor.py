@@ -12,7 +12,7 @@ from pack_crop import Crop, save_crop
 from identity_contract import ordinal, base_name, valid_id, folder_name
 from edit_transaction import manifest, scores, publish, pending
 from library_service import no_links, digest
-from score_migration import validate, migrate
+from score_migration import ScoreConflicts, validate, migrate
 
 LANGUAGES = ('简体中文', '繁体中文', '英文', '日文', '韩文')
 VISUALS = ('songSelect', 'songSelectHover', 'selected', 'selectedHover',
@@ -58,7 +58,7 @@ def snapshot(service, folder, kind):
     return {'folder': folder, 'kind': kind, 'config_name': config_name,
             'raw': raw, 'identity': identity, 'pack_id': pack.pack_id,
             'pack_guards': pack_guards(folder.parent) if kind == 'song' else {},
-            'manifest': manifest(folder), 'scores': scores(service)}
+            'manifest': manifest(folder)}
 
 
 def pack_guards(folder):
@@ -232,7 +232,8 @@ def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, ta
     service.require_write()
     new_id = valid_id(new_id)
     if pending(service): raise ValueError('请先恢复未完成的编辑。')
-    snap = copy.deepcopy(snap)
+    form = snap
+    snap = copy.deepcopy(form)
     parent = snap['folder'].parent
     destination_pack_id = snap['pack_id']
     if snap['kind'] == 'song' and target_pack is not None:
@@ -242,7 +243,19 @@ def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, ta
     target = parent / folder_name(new_folder)
     if target.exists() and target != snap['folder']: raise ValueError('请更换文件夹名。')
     identities(service, snap, new_id)
-    score_data = score_bytes(service, snap, new_id, choices, destination_pack_id)
+    identity_changed = new_id != snap['identity'] or destination_pack_id != snap['pack_id']
+    score_data = None
+    if identity_changed:
+        # Derive migration from the current game results, not an old edit form.
+        snap['scores'] = scores(service)
+        if choices and snap['scores'] != form.get('conflict_scores'):
+            raise ValueError('处理冲突时成绩已有变化，请重新保存并确认。')
+        try:
+            score_data = score_bytes(service, snap, new_id, choices, destination_pack_id)
+        except ScoreConflicts:
+            service.require_score_write()
+            form['conflict_scores'] = snap['scores']
+            raise
     descriptors = {tuple(field['path']): field for field in fields(snap)}
     changes = {tuple(path): value for path, value in changes.items()}
     if any(path not in descriptors for path in changes): raise ValueError('请重新打开编辑表单。')
@@ -369,4 +382,17 @@ def save(service, snap, new_id, new_folder, changes, choices=None, fail=None, ta
                     raise ValueError('预览结束请大于开始秒数。')
         (stage / snap['config_name']).write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding='utf-8')
         if snap['kind'] == 'pack': read_pack(stage)
-    return publish(service, snap, target, prepare, score_data, fail)
+
+    def verify_identity():
+        # A first result can arrive while a large folder is staged or published.
+        if scores(service) == snap['scores']:
+            return
+        try:
+            if score_bytes(service, snap, new_id, choices, destination_pack_id) is None:
+                return
+        except ScoreConflicts:
+            pass
+        raise ValueError('歌曲或曲包有新成绩，请重新保存以迁移成绩。')
+
+    return publish(service, snap, target, prepare, score_data, fail,
+                   verify_identity=verify_identity if identity_changed and score_data is None else None)

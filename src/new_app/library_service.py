@@ -5,7 +5,7 @@ from pathlib import Path
 import hashlib,json,os,uuid,datetime
 import psutil
 from automatic_ids import _configuration_json
-from pack_library import PackDirectory
+from pack_library import PackDirectory, discover_game_installs
 from pack_adapter import scan_packs
 from song_package import create_pack_folder
 
@@ -98,9 +98,30 @@ class LibraryService:
         self._recovering=False
 
     def require_write(self):
-        if self.guard(): raise ValueError('游戏正在运行。请完全退出 In Falsus 后再修改曲库。')
         if self.recovery_required and not self._recovering:raise ValueError('请先恢复未完成的编辑。')
         no_links(self.root);no_links(self.backups)
+
+    def require_score_write(self):
+        self.require_write()
+        if self.guard():
+            raise ValueError('这次操作需要改写自制谱成绩。请退出 In Falsus 后重试。')
+
+    def launch_game(self):
+        if self.guard():
+            return False
+        exe = self.game_root / 'infalsus.exe'
+        no_links(exe)
+        if not exe.is_file() or not (self.game_root / 'GameAssembly.dll').is_file():
+            raise ValueError('游戏文件已变动，请重新选择游戏目录。')
+        install = next((item for item in discover_game_installs()
+                        if item.install_dir == self.game_root), None)
+        if self.guard():
+            return False
+        if install is not None:
+            os.startfile(f'steam://rungameid/{install.app_id}')
+        else:
+            os.startfile(str(exe), cwd=str(self.game_root))
+        return True
 
     def scan(self):
         scan=scan_packs(self.root);packs=[];errors=[]
