@@ -1,6 +1,6 @@
 # SPCConverter
 
-SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusExtension) 的 Windows 自制歌曲导入、导出和曲库管理工具。本页适用于 **SPCConverter NEW 系列** 版本。
+SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusExtension) 的 Windows 自制歌曲导入、导出和曲库管理工具。本页适用于 **SPCConverter NEW 2.1.0**。
 
 ## 主要功能
 
@@ -14,7 +14,8 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 ## 使用要求
 
 - 安装 Windows 版 *In Falsus* 正式版和与游戏版本匹配的 InFalsusExtension。
-- 完整解压发行包，运行 `SPCConverterNEW.exe`，同时保留同目录的 `_internal`、`data` 和 `config_profiles.json`。
+- 从 [发布页](https://github.com/CrystLRK/SPCConverter/releases) 下载 `SPCConverterNEW-2.1.0-win-x64.zip`，完整解压到独立文件夹，运行 `SPCConverterNEW.exe`。
+- 保留程序旁的 `_internal/` 和 `config_profiles.json`。转换规则已内置，无需额外下载 `data` 文件夹。更新时先关闭旧版，再将新版完整解压到新文件夹。
 - 游戏运行时可以新建、编辑、导入、覆盖、删除和恢复歌曲或曲包。更改内部 ID、跨曲包移动歌曲或恢复备份时，如果需要改写成绩，请先退出游戏再重试。
 
 ## 快速开始
