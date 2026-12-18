@@ -1,8 +1,12 @@
 # native_gui.py
 
 > 源码：`src/new_app/native_gui.py`
-> SHA256：`FCD56867A6543C82B6ABDB73836FD4B9E95C9526B38C529ACB42E20668A7D60D`
-> 代码行数：661
+> SHA256：`DE49571804F5A2762B644D09E740CD74E0E2B6DC5A6C31F36E6CCB0898FDD31E`
+> 代码行数：689
+
+## 2026-12-18 NEW 2.1.0 时间组初速
+
+App.run_job 在工作线程设置本任务的 timing_warnings 并在 finally 恢复。poll 在主线程写 demo.log，日志不可写不改变操作结果。读工程在状态栏显示数量，ImportWindow 和 ConverterWindow 复用完成提示。默认回调仍接收单一结果。
 
 ## 2026-12-17 导出 Falsum 工程
 

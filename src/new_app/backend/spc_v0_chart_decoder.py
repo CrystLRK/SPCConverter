@@ -248,9 +248,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     current_group_angle_y = 0
     block_group: int | None = None     # 非 None 表示当前处于新式 timinggroup {...} 块
     block_end_token: str | None = None
-    declared_block_groups: set[int] = set()
     declared_numeric_groups: set[int] = set()
-    block_bpm_groups: set[int] = set()
     named_timing_groups: dict[str, int] = {}
     emitted_group_angles: dict[int, tuple[int, int]] = {}
     group_options: dict[int, tuple[bool, bool]] = {}
@@ -511,8 +509,6 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
             if block_group is not None:
                 if note_type == "timinggroup":
                     raise ValueError(f"第 {line_no} 行：timinggroup 块不允许嵌套")
-                if note_type == "bpm":
-                    block_bpm_groups.add(block_group)
 
             match note_type:
                 case "chart":
@@ -1242,7 +1238,6 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                         if not 1 <= group_id <= TIMINGGROUP_ID_MASK:
                             raise ValueError(
                                 f"第 {line_no} 行：timinggroup groupId 越界")
-                        declared_block_groups.add(group_id)
                         noinput = False
                         noclip = False
                         angle_x = 0
@@ -1379,8 +1374,7 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
                     if current_group != 0 and bpm_value == 0:
                         raise ValueError("timinggroup 内 bpm 不能为 0")
                     if current_group != 0:
-                        # 组内 BPM 是该组的基础视觉流速：相对 chart() 的头部 BPM
-                        # 计算基础倍率。它不进入全局 BPM 事件，因此不影响小节线。
+                        # BPM 初始化组时间线，保持已有 TRACK 倍率，不写全局事件。
                         group_timeline_inputs.append(
                             (time_ms, current_group, "base", bpm_value, source_order)
                         )
@@ -1470,50 +1464,31 @@ def read_spc_v0_chart(file_path, warn=None, scene_manifest=None):
     chart_base_bpm = float(chart_json["bpm"] or 0.0)
     if group_timeline_inputs and chart_base_bpm <= 0:
         raise ValueError("timinggroup 使用 bpm 时，chart() 头部 BPM 必须大于 0")
-    # 组基线规则（用户定义）：
-    # - 组内有 track 语句：时间顺序上的第一条 track 就是该组的起点，
-    #   在该时刻之前不允许出现任何音符；出现即报错；
-    # - 组内没有 track 语句：t=0 基线流速 1.0，并给出警告。
-    first_track: dict[int, int] = {}
-    for time_ms, group_id, kind, _value, _order in group_timeline_inputs:
-        if kind != "track":
-            continue
-        if group_id not in first_track or time_ms < first_track[group_id]:
-            first_track[group_id] = time_ms
-    for group_id in sorted(declared_block_groups):
-        if group_id in first_track:
-            continue
-        if group_id in block_bpm_groups:
-            # 组内有 bpm 语句：组时间线已有首个事件，不需要基线。
-            continue
-        first_note_ms = 0
-        for note in parsed_notes:
-            if note.timing_group is None:
-                continue
-            if (note.timing_group & TIMINGGROUP_ID_MASK) != group_id:
-                continue
-            if first_note_ms == 0 or note.time_ms < first_note_ms:
-                first_note_ms = note.time_ms
-        _warn(
-            f"timinggroup({group_id}) 没有任何 track/bpm 语句，"
-            f"按首个音符时间 {first_note_ms}ms 流速 1.0 处理"
-        )
-        group_timeline_inputs.append(
-            (first_note_ms, group_id, "base", chart_base_bpm, -1)
-        )
+    # First object and first local speed event are independent of file order.
+    first_event = {}
+    for time_ms, group_id, *_ in group_timeline_inputs:
+        first_event[group_id] = min(time_ms, first_event.get(group_id, time_ms))
+    first_note = {}
     for note in parsed_notes:
-        if note.timing_group is None:
+        if note.note_type == NoteType.TRACKMOVE:
+            magic = ((note.flags or 0) >> 8) & 0xFFFFFF
+            if magic not in (LINE_MAGIC, ARC_MAGIC, FLICK3D_MAGIC):
+                continue
+            group_id = (note.group_id >> 32) & TIMINGGROUP_ID_MASK
+        else:
+            group_id = (note.timing_group or 0) & TIMINGGROUP_ID_MASK
+        if group_id:
+            first_note[group_id] = min(note.time_ms, first_note.get(group_id, note.time_ms))
+
+    names = {number: name for name, number in named_timing_groups.items()}
+    for group_id, start in first_note.items():
+        if group_id in first_event and first_event[group_id] <= start:
             continue
-        group_id = note.timing_group & TIMINGGROUP_ID_MASK
-        if group_id == 0:
-            continue
-        first = first_track.get(group_id)
-        if first is not None and note.time_ms < first:
-            raise ValueError(
-                f"timinggroup({group_id}) 的第一条 track 在 {first}ms，"
-                f"但音符出现在 {note.time_ms}ms；"
-                f"该时刻之前不允许出现音符"
-            )
+        group_timeline_inputs.append((start, group_id, "track", 1.0, source_order))
+        source_order += 1
+        label = names.get(group_id, group_id)
+        _warn(f"timinggroup({label}) no local TRACK/BPM by first note at {start}ms; added track({start},1)")
+
     conflicts = sorted(sid for sid in explicit_showtext_ids
                        if TEXT_SHOWTEXT_ID_BASE <= sid < TEXT_SHOWTEXT_ID_BASE + text_index)
     if conflicts:

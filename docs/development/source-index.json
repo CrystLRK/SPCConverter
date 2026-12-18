@@ -91,8 +91,8 @@
   },
   {
     "source": "src/new_app/existing_gui.py",
-    "sha256": "871D64A204C813129F18240780E8B57ADAE032D471EDC1A101257ADF08D03751",
-    "lines": 279,
+    "sha256": "5079CC1B9138B5EE8478D68B34091C3CA4B590E467B4E939B1C993F375BFD572",
+    "lines": 280,
     "document": "files/SPCConverter/new_app/existing_gui.md"
   },
   {
@@ -116,7 +116,7 @@
   {
     "source": "src/new_app/BACKEND_SNAPSHOT.json",
     "document": "files/SPCConverter/new_app/BACKEND_SNAPSHOT.md",
-    "sha256": "D6601E2EDA9122CAF383245066BF6FCB7E260F1C95329D9400E453396CE5403B",
+    "sha256": "AF6A309D2566A5F1B80EFFDE079C62AA3868E50174A54EFED7E629A929A9C54C",
     "lines": 46
   },
   {
@@ -146,8 +146,8 @@
   {
     "source": "src/new_app/native_gui.py",
     "document": "files/SPCConverter/new_app/native_gui.md",
-    "sha256": "FCD56867A6543C82B6ABDB73836FD4B9E95C9526B38C529ACB42E20668A7D60D",
-    "lines": 661
+    "sha256": "DE49571804F5A2762B644D09E740CD74E0E2B6DC5A6C31F36E6CCB0898FDD31E",
+    "lines": 689
   },
   {
     "source": "src/new_app/package_sources.py",
@@ -202,5 +202,23 @@
     "document": "files/SPCConverter/new_app/backend/scene_program.md",
     "sha256": "1208807D7B86563B187EA497FDF1CA6E60E50F7B15FE57E7A689C8500F834943",
     "lines": 653
+  },
+  {
+    "source": "src/new_app/backend/spc_v0_chart_decoder.py",
+    "document": "files/SPCConverter/new_app/backend/spc_v0_chart_decoder.md",
+    "sha256": "9CC37AFE3B78AE798C927559D925B38FFF8CE18835B987C996C6E5B07009F4DD",
+    "lines": 1652
+  },
+  {
+    "source": "src/new_app/backend/spc_converter.py",
+    "document": "files/SPCConverter/new_app/backend/spc_converter.md",
+    "sha256": "BAC3C5A0C26EA9D989FDE22EBBBD3F51DE0D324FE7CA5237A26DF4A15CAA1BD8",
+    "lines": 899
+  },
+  {
+    "source": "src/new_app/batch_gui.py",
+    "document": "files/SPCConverter/new_app/batch_gui.md",
+    "sha256": "9822022598B368BDE05CAC640B39E46FA763541B78EEE22E4656B8F7FA08ADBF",
+    "lines": 295
   }
 ]

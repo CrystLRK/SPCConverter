@@ -3,6 +3,7 @@ from __future__ import annotations
 from ascii_log import print_log
 
 import argparse
+from contextvars import ContextVar
 import json
 import os
 import re
@@ -122,6 +123,11 @@ def extract_v0_key(path: Path) -> str | None:
     return None
 
 
+# A GUI job can read the same file during preflight and conversion.
+# Keep diagnostics outside chart data, hashes and round-trip verification.
+timing_warnings: ContextVar[dict | None] = ContextVar("timing_warnings", default=None)
+
+
 def read_source(path: Path, source_key: str | None = None) -> SourceChart:
     path = path.resolve()
     kind = detect_format(path)
@@ -138,7 +144,13 @@ def read_source(path: Path, source_key: str | None = None) -> SourceChart:
         return SourceChart(path, kind, normalize_standard_json(obj), None,
                            str(embedded) if embedded else None)
     embedded = extract_v0_key(path)
-    return SourceChart(path, kind, read_spc_v0_chart(str(path)), None, embedded)
+    pending = timing_warnings.get()
+    messages = []
+    standard = read_spc_v0_chart(str(path), warn=messages.append)
+    if pending is not None:
+        for message in messages:
+            pending[(path, message)] = None
+    return SourceChart(path, kind, standard, None, embedded)
 
 
 def normalize_standard_json(obj: dict) -> dict:
