@@ -11,7 +11,7 @@ from ascii_log import ascii_text
 from pack_library import (discover_game_installs, load_preferred_game_root, save_preferred_game_root,
                           load_studio_sky_alpha, save_studio_sky_alpha)
 from song_package import DIFFICULTY_SLOTS
-from spc_converter import batch_convert
+from spc_converter import batch_convert, timing_warnings
 from library_service import LibraryService,game_running
 from import_service import load_source,backgrounds,native_backgrounds,import_project,read_import_edits
 
@@ -69,6 +69,10 @@ def install_theme(root):
     for pattern in ('*Listbox','*TCombobox*Listbox'):
         for option,value in {'background':c['surface'],'foreground':c['text'],'selectBackground':c['accent_soft'],'selectForeground':c['text'],'highlightBackground':c['line'],'highlightColor':c['accent'],'font':('Microsoft YaHei UI',10)}.items():root.option_add(pattern+'.'+option,value)
     for option,value in {'background':c['surface'],'foreground':c['text'],'activeBackground':c['accent_soft'],'activeForeground':c['text'],'disabledForeground':c['disabled_text'],'borderWidth':1,'relief':'solid','font':('Microsoft YaHei UI',10)}.items():root.option_add('*Menu.'+option,value)
+
+
+def warning_summary(count):
+    return f'，警告 {count} 条' if count else ''
 
 
 def dialog(parent,title,width=650,height=450):
@@ -138,18 +142,29 @@ class App:
         root.after(100,lambda:self.detect(game_root))
 
     def log(self,message):
-        directory=Path(os.environ.get('LOCALAPPDATA',Path.home()))/'SPCConverter NEW Demo';directory.mkdir(parents=True,exist_ok=True)
-        with (directory/'demo.log').open('a',encoding='ascii') as f:f.write(ascii_text(message)+'\n')
+        try:
+            directory=Path(os.environ.get('LOCALAPPDATA',Path.home()))/'SPCConverter NEW Demo';directory.mkdir(parents=True,exist_ok=True)
+            with (directory/'demo.log').open('a',encoding='ascii') as f:f.write(ascii_text(message)+'\n')
+        except OSError:
+            pass  # The log is optional, even after a successful import.
 
     def error(self,error):
         self.log('Operation failed: '+str(error));self.status.set(str(error));messagebox.showerror('操作未完成',str(error),parent=self.root)
 
-    def run_job(self,label,work,done):
+    def run_job(self,label,work,done,*,with_warning_count=False):
         if self.busy:return
         self.busy=True;self.status.set(label);self.update_controls()
         def worker():
-            try:self.messages.put(('done',work(),None,done))
-            except Exception as ex:self.log(traceback.format_exc());self.messages.put(('done',None,ex,done))
+            warnings = {}
+            token = timing_warnings.set(warnings)
+            try:
+                value, error = work(), None
+            except Exception as ex:
+                value, error = None, ex
+                self.log(traceback.format_exc())
+            finally:
+                timing_warnings.reset(token)
+            self.messages.put(('done', value, error, done, warnings, with_warning_count))
         threading.Thread(target=worker,daemon=True).start()
 
     def poll(self):
@@ -168,10 +183,23 @@ class App:
                         ttk.Button(win,text='使用所选音频',command=choose).grid(row=1,column=0,pady=12);win.grab_set();self.root.wait_window(win)
                     finally:event.set()
                 else:
-                    _,value,error,done=item;self.busy=False;self.update_controls()
+                    _,value,error,done,warnings,with_count=item
+                    self.busy=False;self.update_controls()
+                    count = len(warnings)
+                    if count:
+                        try:
+                            self.log('\n'.join(f'[WARN] {path}: {message}' for path, message in warnings))
+                        except OSError:
+                            pass  # Diagnostics cannot invalidate a completed export.
                     if error:self.error(error)
                     else:
-                        try:done(value)
+                        try:
+                            if with_count:
+                                done(value, count)
+                            else:
+                                done(value)
+                                if count and not self.busy:
+                                    self.status.set(f'操作完成，警告 {count} 条')
                         except Exception as ex:self.error(ex)
         except queue.Empty:pass
         self.root.after(80,self.poll)
@@ -609,9 +637,9 @@ class ImportWindow:
             try:return import_project(src,service,pack,**values)
             finally:
                 if src.session:src.session.release()
-        def done(result):
-            self.app.log('Import completed: '+str(result.folder));self.close();self.app.refresh(pack.folder);messagebox.showinfo('已导出' if folder else '已导入',str(result.folder),parent=self.app.root)
-        self.app.run_job('正在转换并写入歌曲目录…',work,done)
+        def done(result,count):
+            self.app.log('Import completed: '+str(result.folder));self.close();self.app.refresh(pack.folder);messagebox.showinfo('已导出' if folder else '已导入',str(result.folder)+warning_summary(count),parent=self.app.root)
+        self.app.run_job('正在转换并写入歌曲目录…',work,done,with_warning_count=True)
         # Controls recover even when a worker fails; a new submission still goes through all gates.
         def enable():
             if self.closed:return
@@ -638,7 +666,7 @@ class ConverterWindow:
         if not self.paths or self.app.busy:return
         out=filedialog.askdirectory(parent=self.win,title='转换输出目录')
         if not out:return
-        paths=list(self.paths);target=self.target.get();self.app.run_job('正在转换…',lambda:batch_convert(paths,target,Path(out),overwrite=False,unique_names=True),lambda result:messagebox.showinfo('转换完成',f'已转换 {len(result)} 个文件。',parent=self.win))
+        paths=list(self.paths);target=self.target.get();self.app.run_job('正在转换…',lambda:batch_convert(paths,target,Path(out),overwrite=False,unique_names=True),lambda result,count:messagebox.showinfo('转换完成',f'已转换 {len(result)} 个文件'+warning_summary(count)+'。',parent=self.win),with_warning_count=True)
 
 def main():
     import argparse

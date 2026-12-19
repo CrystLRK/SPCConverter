@@ -142,16 +142,21 @@ class BatchWindow:
 
     def add(self,paths):
         if self.loading or self.running or self.app.busy:return
+        self.check_warnings = 0
         self.incoming.extend(paths);self.loading=True;self.controls();self.next_source()
 
     def next_source(self):
         if not self.incoming:
-            self.loading=False;self.controls();self.progress.set(f'{len(self.queue.items)} 首待导入');return
+            from native_gui import warning_summary
+            self.loading=False;self.controls()
+            self.progress.set(f'{len(self.queue.items)} 首待导入'+warning_summary(self.check_warnings))
+            return
         path=self.incoming.pop(0);self.progress.set('正在检查：'+str(path))
         def work():
             try:return self.queue.load(path),None
             except Exception as ex:return None,str(ex)
-        def done(value):
+        def done(value,count):
+            self.check_warnings += count
             loaded,error=value
             if error:
                 messagebox.showwarning('已跳过歌曲',str(path)+'\n'+error,parent=self.win);self.win.after(0,self.next_source);return
@@ -168,7 +173,7 @@ class BatchWindow:
                     messagebox.showwarning('异象片头不可用', item.title+'\n'+'\n'.join(item.media_warnings), parent=self.win)
                 confirmed(True)
             else:BackgroundWindow(self,item,candidates,confirmed)
-        self.app.run_job('正在检查歌曲…',work,done)
+        self.app.run_job('正在检查歌曲…',work,done,with_warning_count=True)
 
     def insert(self,item):
         self.states[id(item)]='待导入'
@@ -216,6 +221,7 @@ class BatchWindow:
             pack=pack_map.get(var.get())
             if not pack:return
             self.target_pack=pack;win.destroy();self.win.grab_set()
+            self.import_warnings = 0
             self.todo=[i for i in self.queue.items if self.states[id(i)]!='成功'];self.cursor=0;self.resume()
         ttk.Button(body,text='新建曲包',command=new).grid(row=1,column=0,sticky='w',pady=16)
         ttk.Button(body,text='导入到此曲包',style='Accent.TButton',command=accept).grid(row=1,column=1,sticky='e')
@@ -235,7 +241,8 @@ class BatchWindow:
         if self.cursor>=len(self.todo):
             self.running=False;self.todo=[];self.controls();self.app.refresh(self.target_pack.folder)
             counts={label:sum(v==label for v in self.states.values()) for label in ('成功','跳过','失败')}
-            self.progress.set('，'.join(f'{k} {v}' for k,v in counts.items()))
+            from native_gui import warning_summary
+            self.progress.set('，'.join(f'{k} {v}' for k,v in counts.items())+warning_summary(self.import_warnings))
             messagebox.showinfo('导入完成',self.progress.get()+('\n\n'+'\n'.join(self.errors[:20]) if self.errors else ''),parent=self.win);return
         item=self.todo[self.cursor];self.progress.set(f'{self.cursor+1}/{len(self.todo)}：{item.title}')
         def work():
@@ -263,12 +270,13 @@ class BatchWindow:
                         check_library(self.service,self.target_pack)
                     except Exception:stopped=True
                     return None,str(ex),stopped
-            def published(result):
+            def published(result,count):
+                self.import_warnings += count
                 output,error,stopped=result
                 if stopped:self.running=False;self.controls();messagebox.showerror('导入已暂停',error,parent=self.win);return
                 if error:self.failed(item,error);return
                 self.app.log('Batch import completed: '+str(output[0]));self.state(item,'成功');self.advance()
-            self.app.run_job('正在导入：'+item.title,publish,published)
+            self.app.run_job('正在导入：'+item.title,publish,published,with_warning_count=True)
         self.app.run_job('正在检查目标歌曲…',work,checked)
 
     def failed(self,item,error):

@@ -238,14 +238,15 @@ class ExistingWindow:
                 return {'result': save(service, self.snapshot_data, *arguments[:3], choices=choices,
                                        target_pack=arguments[3], extension=arguments[4])}
             except ScoreConflicts as error: return {'conflicts':error.conflicts}
-        def done(value):
+        def done(value,count):
+            from native_gui import warning_summary
             if 'conflicts' in value:
                 self.resolve_conflicts(value['conflicts'], arguments, choices); return
             target, backup = value['result']; self.closed = True; self.win.destroy()
             self.app.refresh(target if self.snapshot_data['kind']=='pack' else target.parent,
                              target if self.snapshot_data['kind']=='song' else None)
-            messagebox.showinfo('已保存', str(target), parent=self.app.root)
-        self.app.run_job('正在保存修改…', work, done)
+            messagebox.showinfo('已保存', str(target)+warning_summary(count), parent=self.app.root)
+        self.app.run_job('正在保存修改…', work, done, with_warning_count=True)
         def enable():
             if self.closed: return
             if not self.app.busy: self.save_button.configure(state='normal')

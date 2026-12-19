@@ -121,6 +121,13 @@ def custom_list(service):
     return songs, errors
 
 
+def chart_designer(chart):
+    credits = chart.get('DisplayChartDesigners')
+    if isinstance(credits, list):
+        return ' / '.join(s.strip() for s in credits if isinstance(s, str) and s.strip())
+    return chart.get('DisplayChartDesigner') or ''
+
+
 def labels(table):
     result = {}
     for ident, row in zip(table['Ids'], table['IdValues']):
@@ -247,7 +254,7 @@ class OfficialCatalog:
                 continue
             try:
                 ident = row['Id']['Value']
-                charts = {i: Chart(c['Id'] + '.spc', c['Rating'], c['DisplayChartDesigner'] or '',
+                charts = {i: Chart(c['Id'] + '.spc', c['Rating'], chart_designer(c),
                                     c.get('LevelSectionIndicator') or '')
                           for i, c in enumerate(row['ChartInfos'][:4]) if c['Available']}
                 if not charts:
