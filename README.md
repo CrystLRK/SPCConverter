@@ -14,9 +14,8 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 ## 使用要求
 
 - 安装 Windows 版 *In Falsus* 正式版和与游戏版本匹配的 InFalsusExtension。
-- 从 [发布页](https://github.com/CrystLRK/SPCConverter/releases) 下载 `SPCConverterNEW-2.1.0-win-x64.zip`，完整解压到独立文件夹，运行 `SPCConverterNEW.exe`。
-- 保留程序旁的 `_internal/` 和 `config_profiles.json`。转换规则已内置，无需额外下载 `data` 文件夹。更新时先关闭旧版，再将新版完整解压到新文件夹。
-- 游戏运行时可以新建、编辑、导入、覆盖、删除和恢复歌曲或曲包。更改内部 ID、跨曲包移动歌曲或恢复备份时，如果需要改写成绩，请先退出游戏再重试。
+- 从 [发布页](https://github.com/CrystLRK/SPCConverter/releases) 下载 `SPCConverterNEW-2.1.0-win-x64.zip`，**完整解压**到独立文件夹，运行 `SPCConverterNEW.exe`。
+- 游戏运行时可以新建、编辑、导入、覆盖、删除和恢复歌曲或曲包。更改内部 ID、跨曲包移动歌曲或恢复备份时，如果必须改写成绩才可正常完成对应操作，请先退出游戏再重试。
 
 ## 快速开始
 
@@ -51,7 +50,7 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 ## 导入行为
 
 - 游戏目录下使用 `Charts/` 存放曲库，曲包配置为 `pack.json`，歌曲配置为 `if`。
-- 新导入或替换的谱面使用 `内部ID + 难度槽号 + .spc`，保留内部 ID 的原有大小写。MIN、EVO、ULT、FBD 分别对应 `0`、`1`、`2`、`3`。例如，`mirairo_rider` 的 FBD 文件名为 `mirairo_rider3.spc`。
+- 新导入或替换的谱面使用 `内部ID + 难度槽号 + .spc`，保留内部 ID 的原有大小写。MIN、EVO、ULT、FBD 分别对应 `0`、`1`、`2`、`3`。例如，`example`_foo 的 FBD 文件名为 `example_foo3.spc`。
 - 只修改已有歌曲的内部 ID 时，原谱面文件名和引用照常使用，无需重打包。
 - 合并导入会按最终 `if` 回读新增及保留的谱面。已有难度校验失败时会提示歌曲和难度，保留原曲；可从可信源重新导入对应难度。
 - 编辑和覆盖会保留备份。在“更多工具 → 编辑记录与恢复”中查看和恢复。
