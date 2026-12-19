@@ -12,7 +12,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from anomaly_media import check_merge_targets, merge_slots, stage_sources
 from audio_resolution import detect_audio_format
+from automatic_ids import AutomaticSongId
 from config_profiles import (
     ProfileDefinition,
     load_profiles,
@@ -37,7 +39,7 @@ from spc_converter import (
 )
 
 
-CURRENT_PROFILE = "current_loader"
+from song_models import CURRENT_PROFILE, DifficultyInput, SongPackageSpec, ExportResult
 LEGACY_PROFILE = "legacy_collection"
 TEMPLATE_PROFILE = "simple_example"
 
@@ -49,67 +51,6 @@ DIFFICULTY_SLOTS = (
     ("2", "ULT"),
     ("3", "FBD"),
 )
-
-
-@dataclass
-class DifficultyInput:
-    slot: int
-    chart: Path | None = None
-    rating: int = 1
-    level_section_indicator: str = ""
-    chart_designer: str = ""
-    jacket_designer: str = ""
-    background: Path | None = None
-
-
-@dataclass
-class SongPackageSpec:
-    output_root: Path
-    folder_name: str
-    chart_id: str
-    base_name: str
-    song_title: str
-    artist: str
-    chart_designer: str
-    jacket_designer: str
-    audio: Path
-    jacket_large: Path | None
-    jacket_small: Path | None
-    background: Path | None = None
-    pack_folder_name: str = "User Charts"
-    pack_id: str = "user-charts"
-    pack_title: str = "User Charts"
-    pack_artist: str = ""
-    pack_description: str = ""
-    style_pack_slug: str = "act-4"
-    pack_sort_order: int = 0
-    pack_jacket: Path | None = None
-    template_song_id: int = 10
-    gameplay_background: str | None = None
-    character_identifier: str | None = None
-    preview_start_seconds: float = 0.0
-    preview_end_seconds: float | None = None
-    preview_audio: Path | None = None
-    preview_audio_start: float | None = None
-    preview_audio_end: float | None = None
-    difficulties: list[DifficultyInput] = field(default_factory=list)
-    profile: str = CURRENT_PROFILE
-    profile_config: Path | None = None
-    overwrite: bool = False
-
-
-@dataclass
-class ExportResult:
-    pack_folder: Path | None
-    pack_config: Path | None
-    folder: Path
-    config: Path
-    audio: Path
-    jacket_large: Path
-    jacket_small: Path
-    charts: list[Path]
-    profile: str
-    warnings: list[str] = field(default_factory=list)
 
 
 def _safe_stem(value: str, fallback: str = "custom_song") -> str:
@@ -129,13 +70,25 @@ def _safe_folder(value: str, fallback: str = "Custom Song") -> str:
 def _normalized_song_spec(spec: SongPackageSpec) -> SongPackageSpec:
     """Snapshot lowercase output identity without changing source paths."""
     folder = _safe_folder(spec.folder_name or spec.chart_id, "custom_song").lower()
-    chart_id = _safe_stem(spec.chart_id or folder, "custom_song").lower()
+    if spec.automatic_id is not None:
+        if not spec.automatic_id.matches(spec.chart_id):
+            raise ConversionError("自动内部代号与导出参数不一致")
+        chart_id = spec.automatic_id.value
+    else:
+        chart_id = _safe_stem(spec.chart_id or folder, "custom_song").lower()
     return replace(
         spec,
         folder_name=folder,
         chart_id=chart_id,
         base_name=_safe_stem(spec.base_name or chart_id, "custom_song").lower(),
     )
+
+
+def physical_chart_names(spec: SongPackageSpec, slots) -> dict[int, str]:
+    """Use the same physical names as the exporter, never raw logical IDs."""
+    folder = _normalized_song_spec(spec).folder_name
+    return {slot: _safe_stem(f"{folder}{slot}", f"{folder}{slot}") + ".spc"
+            for slot in slots}
 
 
 def _unique_backup(path: Path) -> Path:
@@ -279,7 +232,8 @@ def _song_schema_values(
         }
     return {
         "schema_version": 1,
-        "song_id": _safe_stem(spec.chart_id or spec.folder_name, "custom_song"),
+        "song_id": (spec.automatic_id.value if spec.automatic_id is not None
+                    else _safe_stem(spec.chart_id or spec.folder_name, "custom_song")),
         "song_title": spec.song_title,
         "artist": spec.artist,
         "chart_designer": spec.chart_designer,
@@ -579,7 +533,12 @@ def build_config(
         spec, chart_stems, background_names, audio_name,
         jacket_large_name, jacket_small_name, preview_end,
     )
-    return render_template(profile.template, context)
+    config = render_template(profile.template, context)
+    if spec.difficulty_style is not None:
+        if not isinstance(spec.difficulty_style, list) or len(spec.difficulty_style) != 4:
+            raise ConversionError("difficulty_style 需要四个槽位。")
+        merge_difficulty_style(config, {}, {"difficulty_style": spec.difficulty_style}, set(range(4)))
+    return config
 
 
 def _validate_export_spec(
@@ -786,6 +745,13 @@ def _export_song(
             max(float(preview_end), float(spec.preview_start_seconds) + 0.1),
             profile=profile,
         )
+        if spec.anomaly is not None:
+            if config_file != "if":
+                raise ConversionError("异象片头需要输出歌曲 if 配置。")
+            anomaly_slots = ({item.slot for item in selected}
+                             if old_target.exists() and pack_folder is not None
+                             else set(range(4)))
+            config["anomaly"] = stage_sources(spec.anomaly, temp, anomaly_slots)
         (temp / config_file).write_text(
             json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8"
         )
@@ -827,6 +793,19 @@ def _export_song(
                 merge_stage, old_config, incoming_config,
                 {item.slot for item in selected}, chart_stems,
             )
+            if isinstance(old_config, dict):
+                style_edits = ({"difficulty_style": spec.difficulty_style}
+                               if spec.difficulty_style is not None else incoming_config)
+                merge_difficulty_style(
+                    merged_config, old_config, style_edits, {item.slot for item in selected},
+                )
+            if spec.anomaly is not None:
+                fresh_anomaly = incoming_config["anomaly"]
+                check_merge_targets(merge_stage, fresh_anomaly)
+                previous_anomaly = old_config.get("anomaly") if isinstance(old_config, dict) else None
+                merged_config["anomaly"] = merge_slots(
+                    previous_anomaly, fresh_anomaly, anomaly_slots,
+                )
             shutil.copytree(
                 temp,
                 merge_stage,
@@ -842,7 +821,7 @@ def _export_song(
             )
             publish_source = merge_stage
 
-        _validate_song_publication(publish_source, chart_stems, config_file)
+        _validate_song_publication(publish_source, chart_stems, config_file, spec.automatic_id)
 
         if old_target.exists():
             if pack_folder is None and not spec.overwrite:
@@ -853,7 +832,7 @@ def _export_song(
             os.replace(old_target, backup)
         try:
             os.replace(publish_source, target)
-            _validate_song_publication(target, chart_stems, config_file)
+            _validate_song_publication(target, chart_stems, config_file, spec.automatic_id)
             actual_name = next(
                 p.name for p in target.parent.iterdir()
                 if p.name.casefold() == target.name.casefold()
@@ -993,6 +972,7 @@ def _prepare_lowercase_merge(
 
 def _validate_song_publication(
     folder: Path, chart_stems: dict[int, str], config_file: str,
+    automatic_id: AutomaticSongId | None = None,
 ) -> None:
     """Verify physical chart names and decoding before accepting a publication."""
     for entry in folder.iterdir():
@@ -1012,10 +992,16 @@ def _validate_song_publication(
         validate_showtext_sidecar(entry, entry.name)
     config = json.loads((folder / config_file).read_text(encoding="utf-8"))
     references: list[str] = []
+    if automatic_id is not None and (not isinstance(config, dict) or
+            not any(key in config for key in ("id", "song_id", "chart_id"))):
+        raise ConversionError("发布配置未写入自动内部代号")
     if isinstance(config, dict):
         for key in ("id", "song_id", "chart_id"):
             value = config.get(key)
-            if isinstance(value, str) and value != value.lower():
+            if automatic_id is not None and key in config:
+                if value != automatic_id.value:
+                    raise ConversionError("发布配置的自动内部代号与来源不一致")
+            elif isinstance(value, str) and value != value.lower():
                 raise ConversionError("配置内部代号未保持小写：" + value)
         charts = config.get("chart")
         if isinstance(charts, list):
@@ -1048,6 +1034,68 @@ _DIFFICULTY_ARRAY_KEYS = {
     "sp",
     "level_section_indicator",
 }
+
+
+def merge_difficulty_style(
+    result: dict[str, Any],
+    old: dict[str, Any],
+    incoming: dict[str, Any],
+    selected_slots: set[int],
+) -> None:
+    """Apply sparse edits to selected slots of the top-level if field."""
+    key = "difficulty_style"
+    previous = old.get(key)
+    edits = incoming.get(key)
+    if not isinstance(edits, list) or len(edits) != 4:
+        if key in old:
+            result[key] = previous
+        return
+
+    has_previous_slots = isinstance(previous, list) and len(previous) == 4
+    slots = list(previous) if has_previous_slots else [None] * 4
+    for slot in selected_slots:
+        patch = edits[slot]
+        if not isinstance(patch, dict):
+            continue
+        entry = dict(slots[slot]) if isinstance(slots[slot], dict) else {}
+        for field in ("name", "short_name", "color"):
+            if field not in patch:
+                continue
+            value = patch[field]
+            if value is None:
+                entry.pop(field, None)
+            elif field != "color" and isinstance(value, dict):
+                supported = ("sc", "tc", "en", "ja", "ko")
+                changes = {language.strip().lower(): text for language, text in value.items()
+                           if language.strip().lower() in supported}
+                if not changes:
+                    continue
+                old_value = entry.get(field)
+                if isinstance(old_value, dict):
+                    languages = {language: text for language, text in old_value.items()
+                                 if language.strip().lower() not in changes}
+                elif isinstance(old_value, str):
+                    languages = dict.fromkeys(supported, old_value)
+                else:
+                    languages = {}
+                for language, text in changes.items():
+                    if text is None:
+                        languages.pop(language, None)
+                    else:
+                        languages[language] = text
+                if languages:
+                    entry[field] = languages
+                else:
+                    entry.pop(field, None)
+            else:
+                entry[field] = value
+        slots[slot] = entry or None
+    if has_previous_slots or any(slot is not None for slot in slots):
+        result[key] = slots
+    elif key in old:
+        result[key] = previous
+    else:
+        result.pop(key, None)
 
 
 def _merge_song_config(

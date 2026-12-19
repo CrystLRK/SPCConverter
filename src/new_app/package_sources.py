@@ -1,5 +1,5 @@
 """Read ready-to-play if folders and bounded multi-song archives."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 import copy
@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import zipfile
 from automatic_ids import _configuration_json
+from anomaly_media import read_warnings as anomaly_warnings
 from identity_contract import valid_id, folder_name
 from library_service import no_links, text
 from studio_project import _extract_studio_archive
@@ -82,6 +83,7 @@ class NativeItem:
     confirmed: bool = True
     native: bool = False
     background: object = None
+    media_warnings: list[str] = field(default_factory=list)
     @property
     def title(self): return self.source.project.title
     @property
@@ -133,7 +135,9 @@ class NativeItem:
                     raise ValueError('原生导入目标文件与现有资源冲突：' + str(destination.relative_to(target)))
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(file, destination)
-        if refs != before:
+        if 'constant' in raw:
+            raw['constant'] = [value if refs[i] else None for i, value in enumerate(raw['constant'])]
+        if refs != before or raw.get('constant') != self.source.raw.get('constant'):
             raw['chart'] = refs if isinstance(original, list) else refs[3]
             (target / 'if').write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding='utf-8')
         validate_configured_charts(target, raw, expected)
@@ -165,7 +169,8 @@ def load_native(path):
         refs = raw.get('chart')
         if isinstance(refs, str): refs = [None, None, None, refs]
         if not isinstance(refs, list) or len(refs) != 4: raise ValueError('if 的 chart 格式无效。')
-        charts = {}; warnings = []
+        charts = {}; warnings = []; optional_media = []
+        media_warnings = anomaly_warnings(root, raw.get('anomaly'))
         for slot, ref in enumerate(refs):
             if ref is None or ref == '': continue
             try:
@@ -183,10 +188,13 @@ def load_native(path):
                         convert_file(chart, target_format='v1', output=Path(trial) / (chart.stem+'.spc'))
                 chart_filename(raw['id'], slot)
                 charts[slot] = chart
+                if slot in media_warnings:
+                    optional_media.append(('MIN','EVO','ULT','FBD')[slot] + '：' + media_warnings[slot])
             except Exception as ex: warnings.append(('MIN','EVO','ULT','FBD')[slot] + '：' + str(ex))
         if not charts: raise ValueError('没有可导入难度。\n' + '\n'.join(warnings))
         image, size = source_image(root)
-        return NativeItem(path, NativeSource(root, raw, temporary), identity, image, size, charts, warnings)
+        return NativeItem(path, NativeSource(root, raw, temporary), identity, image, size, charts,
+                          warnings, media_warnings=optional_media)
     except BaseException:
         if temporary: temporary.cleanup()
         raise

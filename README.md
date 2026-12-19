@@ -1,6 +1,6 @@
 # SPCConverter
 
-SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusExtension) 的 Windows 自制歌曲导入、导出和曲库管理工具。本页适用于 **SPCConverter NEW 系列** 版本。
+SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusExtension) 的 Windows 自制歌曲导入、导出和曲库管理工具。本页适用于 **SPCConverter NEW 2.1.0**。
 
 ## 主要功能
 
@@ -9,12 +9,13 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 - 将歌曲导入游戏曲包，或导出为独立歌曲文件夹。
 - 管理曲包和歌曲，编辑多语言信息、音频、封面、预览、难度和背景。
 - 从“更多工具 → SPC 格式互转”在 SPC V0 明文、SPC V1 二进制和标准 JSON 之间转换。
+- 将本机官方曲库或自制曲库中的歌曲导出为可编辑的 Falsum 工程。
 
 ## 使用要求
 
 - 安装 Windows 版 *In Falsus* 正式版和与游戏版本匹配的 InFalsusExtension。
-- 完整解压发行包，运行 `SPCConverterNEW.exe`，同时保留同目录的 `_internal`、`data` 和 `config_profiles.json`。
-- 导入游戏、编辑曲库或从备份恢复前，请完全退出游戏。
+- 从 [发布页](https://github.com/CrystLRK/SPCConverter/releases) 下载 `SPCConverterNEW-2.1.0-win-x64.zip`，**完整解压**到独立文件夹，运行 `SPCConverterNEW.exe`。
+- 游戏运行时可以新建、编辑、导入、覆盖、删除和恢复歌曲或曲包。更改内部 ID、跨曲包移动歌曲或恢复备份时，如果必须改写成绩才可正常完成对应操作，请先退出游戏再重试。
 
 ## 快速开始
 
@@ -22,7 +23,17 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 2. 点击“导入歌曲”，选择工程文件、ZIP、Falsum 文件或歌曲文件夹。多首歌曲使用“批量导入”，整包使用“导入曲包”。
 3. 检查歌曲信息和内部 ID，选择要导入的难度、资源与背景。
 4. 选择目标曲包后点击“导入”。只需要歌曲文件时，选择“独立导出”。
-5. 导入完成后重新启动游戏，在对应曲包中打开歌曲。
+5. 点击「刷新曲库」旁的「启动游戏」。工具通过 Steam 启动识别到的 Steam 安装，手动选择的其他目录则直接启动其中的 `infalsus.exe`。
+6. 游戏已运行时，等工具完成写入，再回到游戏主菜单或选曲页，打开设置并点击「重载自制谱」。工具里的「刷新曲库」只更新工具自己的列表。
+
+## 导出 Falsum 工程
+
+1. 打开「更多工具 → 导出 Falsum 工程」，选择官方曲库或自制曲库。游戏更新或安装 DLC 后点击「刷新列表」重新读取本地资源。
+2. 按曲名、曲师或内部 ID 搜索。按住 Ctrl 或 Shift 多选，也可以筛选曲包后点击「全选当前列表」。
+3. 勾选需要的难度。可指定 Falsum 的 `GameplayBackgrounds` 目录，未匹配到的背景使用编辑器默认图。
+4. 点击「选择目录并导出」，选择游戏安装目录之外的位置。每首歌生成一个 `.falsum` 文件，重名时自动编号。
+
+只读取本机已安装的资源，不联网查询购买状态。某一档无法还原时保留其他成功的档位，原因和无法显示的等级标记见同目录的导出报告。工程不包含官方特殊演出、视频或自定义背景图片。请仅在获得授权的范围内使用导出内容。
 
 ## 可导入的内容
 
@@ -39,7 +50,7 @@ SPCConverter 是适配 [InFalsusExtension](https://github.com/CrystLRK/InFalsusE
 ## 导入行为
 
 - 游戏目录下使用 `Charts/` 存放曲库，曲包配置为 `pack.json`，歌曲配置为 `if`。
-- 新导入或替换的谱面使用 `内部ID + 难度槽号 + .spc`，保留内部 ID 的原有大小写。MIN、EVO、ULT、FBD 分别对应 `0`、`1`、`2`、`3`。例如，`mirairo_rider` 的 FBD 文件名为 `mirairo_rider3.spc`。
+- 新导入或替换的谱面使用 `内部ID + 难度槽号 + .spc`，保留内部 ID 的原有大小写。MIN、EVO、ULT、FBD 分别对应 `0`、`1`、`2`、`3`。例如，`example`_foo 的 FBD 文件名为 `example_foo3.spc`。
 - 只修改已有歌曲的内部 ID 时，原谱面文件名和引用照常使用，无需重打包。
 - 合并导入会按最终 `if` 回读新增及保留的谱面。已有难度校验失败时会提示歌曲和难度，保留原曲；可从可信源重新导入对应难度。
 - 编辑和覆盖会保留备份。在“更多工具 → 编辑记录与恢复”中查看和恢复。

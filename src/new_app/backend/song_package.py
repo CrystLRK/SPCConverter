@@ -13,6 +13,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+from anomaly_media import check_merge_targets, merge_slots, stage_sources
 from audio_resolution import detect_audio_format
 from automatic_ids import AutomaticSongId, validate_automatic_id
 from config_profiles import (
@@ -556,7 +557,23 @@ def build_config(
         spec, chart_stems, background_names, audio_name,
         jacket_large_name, jacket_small_name, preview_end,
     )
-    return render_template(profile.template, context)
+    config = render_template(profile.template, context)
+    # Omit blank input so a difficulty-only merge keeps the existing credit.
+    if profile.config_file == "if" and spec.copyright.strip():
+        config["copyright"] = spec.copyright.strip()
+    constants = [None] * 4
+    for item in spec.difficulties:
+        if item.slot in chart_stems and item.constant is not None:
+            from if_validation import validate_constant
+            validate_constant(item.constant)
+            constants[item.slot] = item.constant
+    if any(constants):
+        config["constant"] = constants
+    if spec.difficulty_style is not None:
+        if not isinstance(spec.difficulty_style, list) or len(spec.difficulty_style) != 4:
+            raise ConversionError("difficulty_style 需要四个槽位。")
+        merge_difficulty_style(config, {}, {"difficulty_style": spec.difficulty_style}, set(range(4)))
+    return config
 
 
 def _validate_export_spec(
@@ -734,6 +751,8 @@ def _export_song(
                 target_key=name,
                 overwrite=True,
                 copy_sidecars=True,
+                only_anomaly=item.only_anomaly,
+                studio_sky_alpha=item.studio_sky_alpha,
             )
             chart_stems[item.slot] = stem_path.stem
             chart_paths.append(stem_path)
@@ -758,6 +777,18 @@ def _export_song(
             max(float(preview_end), float(spec.preview_start_seconds) + 0.1),
             profile=profile,
         )
+        if spec.anomaly is not None or spec.anomaly_edits:
+            if config_file != "if":
+                raise ConversionError("异象片头需要输出歌曲 if 配置。")
+            selected_slots = {item.slot for item in selected}
+            if spec.anomaly_edits:
+                anomaly_slots = selected_slots.intersection(spec.anomaly_edits)
+                media = [spec.anomaly_edits.get(slot) for slot in range(4)]
+            else:
+                anomaly_slots = selected_slots if old_target.exists() and pack_folder is not None else set(range(4))
+                media = spec.anomaly
+            if anomaly_slots:
+                config["anomaly"] = stage_sources(media, temp, anomaly_slots)
         (temp / config_file).write_text(
             json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8"
         )
@@ -797,10 +828,36 @@ def _export_song(
                 incoming_config,
                 {item.slot for item in selected},
             )
+            if isinstance(old_config, dict) and "constant" in old_config:
+                # A replaced chart must not inherit a previous constant, even on blank input.
+                previous = old_config["constant"]
+                if not isinstance(previous, list) or len(previous) != 4:
+                    raise ConversionError("原有歌曲的 constant 需要四个槽位。")
+                constants = list(previous)
+                incoming_constants = incoming_config.get("constant", [None] * 4)
+                for item in selected:
+                    constants[item.slot] = incoming_constants[item.slot]
+                if any(value is not None for value in constants):
+                    merged_config["constant"] = constants
+                else:
+                    merged_config.pop("constant", None)
             _prepare_chart_merge(
                 merge_stage, old_config, incoming_config,
                 {item.slot for item in selected}, chart_stems,
             )
+            if isinstance(old_config, dict):
+                style_edits = ({"difficulty_style": spec.difficulty_style}
+                               if spec.difficulty_style is not None else incoming_config)
+                merge_difficulty_style(
+                    merged_config, old_config, style_edits, {item.slot for item in selected},
+                )
+            if "anomaly" in incoming_config:
+                fresh_anomaly = incoming_config["anomaly"]
+                check_merge_targets(merge_stage, fresh_anomaly)
+                previous_anomaly = old_config.get("anomaly") if isinstance(old_config, dict) else None
+                merged_config["anomaly"] = merge_slots(
+                    previous_anomaly, fresh_anomaly, anomaly_slots,
+                )
             shutil.copytree(
                 temp,
                 merge_stage,
@@ -1035,6 +1092,68 @@ _DIFFICULTY_ARRAY_KEYS = {
     "sp",
     "level_section_indicator",
 }
+
+
+def merge_difficulty_style(
+    result: dict[str, Any],
+    old: dict[str, Any],
+    incoming: dict[str, Any],
+    selected_slots: set[int],
+) -> None:
+    """Apply sparse edits to selected slots of the top-level if field."""
+    key = "difficulty_style"
+    previous = old.get(key)
+    edits = incoming.get(key)
+    if not isinstance(edits, list) or len(edits) != 4:
+        if key in old:
+            result[key] = previous
+        return
+
+    has_previous_slots = isinstance(previous, list) and len(previous) == 4
+    slots = list(previous) if has_previous_slots else [None] * 4
+    for slot in selected_slots:
+        patch = edits[slot]
+        if not isinstance(patch, dict):
+            continue
+        entry = dict(slots[slot]) if isinstance(slots[slot], dict) else {}
+        for field in ("name", "short_name", "color"):
+            if field not in patch:
+                continue
+            value = patch[field]
+            if value is None:
+                entry.pop(field, None)
+            elif field != "color" and isinstance(value, dict):
+                supported = ("sc", "tc", "en", "ja", "ko")
+                changes = {language.strip().lower(): text for language, text in value.items()
+                           if language.strip().lower() in supported}
+                if not changes:
+                    continue
+                old_value = entry.get(field)
+                if isinstance(old_value, dict):
+                    languages = {language: text for language, text in old_value.items()
+                                 if language.strip().lower() not in changes}
+                elif isinstance(old_value, str):
+                    languages = dict.fromkeys(supported, old_value)
+                else:
+                    languages = {}
+                for language, text in changes.items():
+                    if text is None:
+                        languages.pop(language, None)
+                    else:
+                        languages[language] = text
+                if languages:
+                    entry[field] = languages
+                else:
+                    entry.pop(field, None)
+            else:
+                entry[field] = value
+        slots[slot] = entry or None
+    if has_previous_slots or any(slot is not None for slot in slots):
+        result[key] = slots
+    elif key in old:
+        result[key] = previous
+    else:
+        result.pop(key, None)
 
 
 def _merge_song_config(

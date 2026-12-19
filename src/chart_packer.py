@@ -5,7 +5,7 @@ import struct
 import sys
 from pathlib import Path
 
-from chart_validation import ChartValidationError, validate_standard_chart
+from chart_validation import ChartValidationError, validate_standard_chart, initialize_timing_group_tracks
 from icp1_codec import (
     State,
     advance_note,
@@ -165,6 +165,7 @@ def pack_chart(chart_data_json: dict, chart_name: str) -> bytearray:
         validate_standard_chart(chart_data_json)
     except ChartValidationError as exc:
         raise ValueError(f"打包前输入域校验失败：{exc}") from exc
+    chart_data_json = initialize_timing_group_tracks(chart_data_json)
     if chart_data_json["format"] != "ICP1":
         print_log("Invalid format!")
         sys.exit(1)

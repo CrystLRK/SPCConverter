@@ -4,12 +4,11 @@ from __future__ import annotations
 from fractions import Fraction
 import json
 import math
-from pathlib import Path
 import struct
+from rule_data import rule_bytes
 
 
-CATALOG = json.loads((Path(__file__).resolve().parents[1] /
-                      "data/special-screen/infalsus-107.json").read_text(encoding="utf-8"))
+CATALOG = json.loads(rule_bytes('screen'))
 BY_NAME = {item["name"]: item for item in CATALOG["effects"]}
 BY_ID = {item["id"]: item for item in CATALOG["effects"]}
 LEGACY = frozenset(CATALOG["legacyRejected"])

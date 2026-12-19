@@ -1,5 +1,6 @@
 from __future__ import annotations
 import sys,os,json,queue,threading,uuid,traceback
+from time import monotonic
 from pathlib import Path
 BASE=Path(getattr(sys,'_MEIPASS',Path(__file__).parent))
 sys.path.insert(0,str(BASE/'backend'))
@@ -7,13 +8,15 @@ import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 from PIL import Image,ImageTk,ImageOps
 from ascii_log import ascii_text
-from pack_library import discover_game_installs,load_preferred_game_root,save_preferred_game_root
+from pack_library import (discover_game_installs, load_preferred_game_root, save_preferred_game_root,
+                          load_studio_sky_alpha, save_studio_sky_alpha)
 from song_package import DIFFICULTY_SLOTS
-from spc_converter import batch_convert
+from spc_converter import batch_convert, timing_warnings
 from library_service import LibraryService,game_running
 from import_service import load_source,backgrounds,native_backgrounds,import_project,read_import_edits
 
-TITLE='SPCConverter NEW 2.0.0'
+VERSION='2.1.0'
+TITLE=f'SPCConverter NEW {VERSION}'
 COLORS={'background':'#14171d','surface':'#1c2027','line':'#343b48','text':'#edf2fa','muted':'#aab8cb','accent':'#79b3ff','accent_soft':'#22324a','hover':'#293341','disabled':'#222833','disabled_text':'#8290a4','danger':'#ff97a3'}
 
 def preview(label,path,size,owner,attribute):
@@ -68,6 +71,10 @@ def install_theme(root):
     for option,value in {'background':c['surface'],'foreground':c['text'],'activeBackground':c['accent_soft'],'activeForeground':c['text'],'disabledForeground':c['disabled_text'],'borderWidth':1,'relief':'solid','font':('Microsoft YaHei UI',10)}.items():root.option_add('*Menu.'+option,value)
 
 
+def warning_summary(count):
+    return f'，警告 {count} 条' if count else ''
+
+
 def dialog(parent,title,width=650,height=450):
     win=tk.Toplevel(parent);win.configure(background=COLORS['background']);win.title(title);win.geometry(f'{width}x{height}');win.minsize(min(width,570),min(height,380));win.transient(parent)
     win.columnconfigure(0,weight=1);return win
@@ -75,11 +82,12 @@ def dialog(parent,title,width=650,height=450):
 class App:
     def __init__(self,root,game_root=None):
         self.root=root;self.service=None;self.packs=[];self.current_pack=None;self.current_song=None;self.busy=False;self.messages=queue.Queue();self.keep=[]
+        self.game_active=False;self.launch_deadline=0.0
         root.title(TITLE);root.geometry('1280x800');root.minsize(1020,670);install_theme(root)
         root.columnconfigure(0,weight=1);root.rowconfigure(2,weight=1)
         header=ttk.Frame(root,padding=(20,15));header.grid(row=0,column=0,sticky='ew');header.columnconfigure(0,weight=1)
         ttk.Label(header,text='SPCConverter NEW',style='Title.TLabel').grid(row=0,column=0,sticky='w')
-        ttk.Label(header,text='2.0.0',style='Muted.TLabel').grid(row=1,column=0,sticky='w')
+        ttk.Label(header,text=VERSION,style='Muted.TLabel').grid(row=1,column=0,sticky='w')
         self.import_btn=ttk.Button(header,text='导入歌曲 ▾',style='Accent.TButton',command=self.import_menu);self.import_btn.grid(row=0,column=1,rowspan=2,padx=(8,6))
         self.more_btn=ttk.Button(header,text='更多工具 ▾',command=self.tools_menu);self.more_btn.grid(row=0,column=2,rowspan=2)
         loc=ttk.Frame(root,padding=(20,0,20,12));loc.grid(row=1,column=0,sticky='ew');loc.columnconfigure(1,weight=1)
@@ -87,6 +95,8 @@ class App:
         ttk.Entry(loc,textvariable=self.game_var,state='readonly').grid(row=0,column=1,sticky='ew')
         self.choose_btn=ttk.Button(loc,text='选择目录',command=self.choose_game);self.choose_btn.grid(row=0,column=2,padx=(8,0))
         self.refresh_btn=ttk.Button(loc,text='刷新曲库',command=self.refresh);self.refresh_btn.grid(row=0,column=3,padx=(8,0))
+        self.launch_btn=ttk.Button(loc,text='启动游戏',command=self.launch_game,state='disabled')
+        self.launch_btn.grid(row=0,column=4,padx=(8,0))
         panes=ttk.PanedWindow(root,orient='horizontal');panes.grid(row=2,column=0,sticky='nsew',padx=20)
         left=ttk.Frame(panes,padding=12);center=ttk.Frame(panes,padding=12);details=ttk.Frame(panes,style='Surface.TFrame')
         panes.add(left,weight=2);panes.add(center,weight=6);panes.add(details,weight=3)
@@ -132,18 +142,29 @@ class App:
         root.after(100,lambda:self.detect(game_root))
 
     def log(self,message):
-        directory=Path(os.environ.get('LOCALAPPDATA',Path.home()))/'SPCConverter NEW Demo';directory.mkdir(parents=True,exist_ok=True)
-        with (directory/'demo.log').open('a',encoding='ascii') as f:f.write(ascii_text(message)+'\n')
+        try:
+            directory=Path(os.environ.get('LOCALAPPDATA',Path.home()))/'SPCConverter NEW Demo';directory.mkdir(parents=True,exist_ok=True)
+            with (directory/'demo.log').open('a',encoding='ascii') as f:f.write(ascii_text(message)+'\n')
+        except OSError:
+            pass  # The log is optional, even after a successful import.
 
     def error(self,error):
         self.log('Operation failed: '+str(error));self.status.set(str(error));messagebox.showerror('操作未完成',str(error),parent=self.root)
 
-    def run_job(self,label,work,done):
+    def run_job(self,label,work,done,*,with_warning_count=False):
         if self.busy:return
         self.busy=True;self.status.set(label);self.update_controls()
         def worker():
-            try:self.messages.put(('done',work(),None,done))
-            except Exception as ex:self.log(traceback.format_exc());self.messages.put(('done',None,ex,done))
+            warnings = {}
+            token = timing_warnings.set(warnings)
+            try:
+                value, error = work(), None
+            except Exception as ex:
+                value, error = None, ex
+                self.log(traceback.format_exc())
+            finally:
+                timing_warnings.reset(token)
+            self.messages.put(('done', value, error, done, warnings, with_warning_count))
         threading.Thread(target=worker,daemon=True).start()
 
     def poll(self):
@@ -162,10 +183,23 @@ class App:
                         ttk.Button(win,text='使用所选音频',command=choose).grid(row=1,column=0,pady=12);win.grab_set();self.root.wait_window(win)
                     finally:event.set()
                 else:
-                    _,value,error,done=item;self.busy=False;self.update_controls()
+                    _,value,error,done,warnings,with_count=item
+                    self.busy=False;self.update_controls()
+                    count = len(warnings)
+                    if count:
+                        try:
+                            self.log('\n'.join(f'[WARN] {path}: {message}' for path, message in warnings))
+                        except OSError:
+                            pass  # Diagnostics cannot invalidate a completed export.
                     if error:self.error(error)
                     else:
-                        try:done(value)
+                        try:
+                            if with_count:
+                                done(value, count)
+                            else:
+                                done(value)
+                                if count and not self.busy:
+                                    self.status.set(f'操作完成，警告 {count} 条')
                         except Exception as ex:self.error(ex)
         except queue.Empty:pass
         self.root.after(80,self.poll)
@@ -243,7 +277,10 @@ class App:
         preview(self.jacket_label,song.jacket if song else None,(225,225),self,'_jacket');preview(self.bg_label,song.background if song else None,(245,125),self,'_bg')
 
     def update_controls(self):
-        allowed=self.service is not None and not self.busy and not game_running() and not self.service.recovery_required
+        allowed=self.service is not None and not self.busy and not self.service.recovery_required
+        label = '游戏运行中' if self.game_active else ('启动中…' if self.launch_deadline else '启动游戏')
+        can_launch = allowed and not self.game_active and not self.launch_deadline
+        self.launch_btn.configure(text=label, state='normal' if can_launch else 'disabled')
         for control in [self.new_btn,self.del_pack_btn,self.del_song_btn,self.restore_btn,self.edit_pack_btn,self.edit_song_btn]:control.configure(state='normal' if allowed else 'disabled')
         if self.current_pack is None:self.edit_pack_btn.configure(state='disabled')
         if self.current_song is None:self.edit_song_btn.configure(state='disabled')
@@ -252,9 +289,38 @@ class App:
         self.open_btn.configure(state='normal' if self.current_song else 'disabled')
         for control in [self.choose_btn,self.refresh_btn,self.import_btn,self.more_btn]:control.configure(state='disabled' if self.busy else 'normal')
 
+    def launch_game(self):
+        if (self.service is None or self.busy or self.service.recovery_required
+                or self.game_active or self.launch_deadline):
+            return
+
+        def launched(requested):
+            if requested:
+                self.launch_deadline = monotonic() + 30
+            self.status.set('已发送启动请求' if requested else '游戏已在运行')
+            self.refresh_game_state()
+
+        self.run_job('正在启动游戏…', self.service.launch_game, launched)
+
+    def refresh_game_state(self):
+        self.game_active = game_running()
+        if self.game_active:
+            self.launch_deadline = 0.0
+            message = '游戏运行中，可正常管理曲库。修改完成后请在游戏设置中点击「重载自制谱」。'
+        elif self.launch_deadline and monotonic() < self.launch_deadline:
+            message = '正在等待游戏启动…'
+        else:
+            if self.launch_deadline:
+                self.launch_deadline = 0.0
+                if not self.busy:
+                    self.status.set('尚未检测到游戏进程，请检查启动状态或重试。')
+            message = '可导入和管理曲库'
+        self.game_state.set(message)
+        self.update_controls()
+
     def update_guard(self):
-        self.game_state.set('游戏运行中，可浏览曲库' if game_running() else '可导入和管理曲库')
-        self.update_controls();self.root.after(1800,self.update_guard)
+        self.refresh_game_state()
+        self.root.after(1800,self.update_guard)
 
     def create_pack(self,parent=None,done=None,package=None):
         if not self.service:return
@@ -384,7 +450,35 @@ class App:
         self.run_job('正在读取工程与背景候选…',work,lambda value:ImportWindow(self,*value))
 
     def tools_menu(self):
-        menu=tk.Menu(self.root,tearoff=False);menu.add_command(label='SPC 格式互转…',command=lambda:ConverterWindow(self));menu.add_command(label='独立导出源工程…',command=self.pick_file);menu.add_separator();menu.add_command(label='编辑记录与恢复',command=self.edit_history);menu.add_command(label='恢复未完成编辑',command=self.recover_edits);menu.add_command(label='删除记录与恢复…',command=self.restore_dialog);menu.tk_popup(self.more_btn.winfo_rootx(),self.more_btn.winfo_rooty()+self.more_btn.winfo_height())
+        menu=tk.Menu(self.root,tearoff=False);menu.add_command(label='SPC 格式互转…',command=lambda:ConverterWindow(self));menu.add_command(label='独立导出源工程…',command=self.pick_file)
+        menu.add_command(label='导出 Falsum 工程…',command=self.export_falsum)
+        menu.add_command(label='设置…',command=self.converter_settings)
+        menu.add_separator();menu.add_command(label='编辑记录与恢复',command=self.edit_history);menu.add_command(label='恢复未完成编辑',command=self.recover_edits);menu.add_command(label='删除记录与恢复…',command=self.restore_dialog);menu.tk_popup(self.more_btn.winfo_rootx(),self.more_btn.winfo_rooty()+self.more_btn.winfo_height())
+
+    def export_falsum(self):
+        if self.busy:return
+        if not self.service:self.choose_game();return
+        from falsum_gui import ExportWindow
+        ExportWindow(self,dialog)
+
+    def converter_settings(self):
+        window = dialog(self.root, '设置', 520, 168)
+        enabled = tk.BooleanVar(master=window, value=load_studio_sky_alpha())
+        panel = ttk.Frame(window, padding=18)
+        panel.pack(fill='both', expand=True)
+        ttk.Checkbutton(panel, text='Studio+ 天空区透明度转换', variable=enabled).pack(anchor='w')
+        ttk.Label(panel, text='导入 Studio+ 工程到游戏时转换 SkyArea 的显式透明度。').pack(anchor='w', pady=(8, 16))
+
+        def save():
+            try:
+                save_studio_sky_alpha(enabled.get())
+            except OSError as error:
+                messagebox.showerror('设置保存失败', str(error), parent=window)
+                return
+            window.destroy()
+
+        ttk.Button(panel, text='保存', command=save).pack(side='right')
+        ttk.Button(panel, text='取消', command=window.destroy).pack(side='right', padx=(0, 8))
 
     def close(self):
         if self.busy:messagebox.showinfo('任务进行中','请等待任务完成。',parent=self.root);return
@@ -413,27 +507,29 @@ class ImportWindow:
         for key,label in [('info','歌曲信息'),('difficulties','难度'),('resources','资源与预览'),('background','背景')]:
             page=ttk.Frame(book,padding=12);book.add(page,text=label);pages[key]=page
         chart_author,jacket_author=p.author_defaults()
-        values={'chart_designer':chart_author,'jacket_designer':jacket_author,'audio':str(p.audio),'jacket_large':str(p.jacket or ''),'jacket_small':str(p.jacket or ''),'preview_audio':'','preview_start':str(p.preview_start_seconds),'preview_end':str(p.preview_end_seconds) if p.preview_end_seconds>p.preview_start_seconds else ''}
+        values={'chart_designer':chart_author,'jacket_designer':jacket_author,'copyright':'','audio':str(p.audio),'jacket_large':str(p.jacket or ''),'jacket_small':str(p.jacket or ''),'preview_audio':'','preview_start':str(p.preview_start_seconds),'preview_end':str(p.preview_end_seconds) if p.preview_end_seconds>p.preview_start_seconds else ''}
         self.fields={key:tk.StringVar(value=value) for key,value in values.items()}
         info=pages['info'];info.columnconfigure(1,weight=1)
-        for row,(label,var) in enumerate([('歌曲名称',self.title),('作曲',self.artist),('内部代号',self.identity),('谱师',self.fields['chart_designer']),('曲绘作者',self.fields['jacket_designer'])]):
+        for row,(label,var) in enumerate([('歌曲名称',self.title),('作曲',self.artist),('内部代号',self.identity),('谱师',self.fields['chart_designer']),('曲绘作者',self.fields['jacket_designer']),('版权（可选）',self.fields['copyright'])]):
             ttk.Label(info,text=label).grid(row=row,column=0,sticky='w',padx=(0,10),pady=5);ttk.Entry(info,textvariable=var).grid(row=row,column=1,sticky='ew',pady=5)
         resources=pages['resources'];resources.columnconfigure(1,weight=1)
         for row,(key,label,kind) in enumerate([('audio','歌曲音频','audio'),('jacket_large','封面大图','image'),('jacket_small','封面小图','image'),('preview_audio','预览音频','audio')]):
             ttk.Label(resources,text=label).grid(row=row,column=0,sticky='w',padx=(0,10),pady=5);ttk.Entry(resources,textvariable=self.fields[key]).grid(row=row,column=1,sticky='ew',pady=5);ttk.Button(resources,text='选择',style='Compact.TButton',command=lambda k=key,t=kind:self.browse_path(self.fields[k],t)).grid(row=row,column=2,padx=(8,0))
         for row,(key,label) in enumerate([('preview_start','预览开始（秒）'),('preview_end','预览结束（秒）')],start=4):
             ttk.Label(resources,text=label).grid(row=row,column=0,sticky='w',pady=5);ttk.Entry(resources,textvariable=self.fields[key],width=16).grid(row=row,column=1,sticky='w',pady=5)
-        diffs=pages['difficulties'];diffs.columnconfigure(2,weight=2);diffs.columnconfigure(6,weight=2);self.slots={};self.diff_fields={}
-        for column,label in enumerate(['导入','难度','谱面','','Rating','角标','背景','']):ttk.Label(diffs,text=label).grid(row=0,column=column,sticky='w',padx=(0,8),pady=(0,14))
+        diffs=pages['difficulties'];diffs.columnconfigure(2,weight=2);diffs.columnconfigure(7,weight=2);self.slots={};self.diff_fields={}
+        for column,label in enumerate(['导入','难度','谱面','','Rating','定数','角标','背景','']):ttk.Label(diffs,text=label).grid(row=0,column=column,sticky='w',padx=(0,8),pady=(0,14))
         originals={d.index:d for d in p.difficulties}
         for slot,label in DIFFICULTY_SLOTS:
             slot=int(slot);d=originals.get(slot);included=tk.BooleanVar(value=d is not None and not d.is_empty);self.slots[slot]=included
-            row_values={'chart':str(d.chart or '') if d else '', 'rating':str(d.rating) if d else '0','indicator':d.level_section_indicator if d else '?','background':str(d.background or '') if d else ''}
+            row_values={'constant':'','chart':str(d.chart or '') if d else '', 'rating':str(d.rating) if d else '0','indicator':d.level_section_indicator if d else '?','background':str(d.background or '') if d else ''}
             fields={key:tk.StringVar(value=value) for key,value in row_values.items()};self.diff_fields[slot]=fields;row=slot+1
             ttk.Checkbutton(diffs,variable=included).grid(row=row,column=0,sticky='w',pady=5);ttk.Label(diffs,text=label).grid(row=row,column=1,sticky='w',padx=(0,10))
             ttk.Entry(diffs,textvariable=fields['chart'],width=20).grid(row=row,column=2,sticky='ew',padx=(0,6));ttk.Button(diffs,text='选择',style='Compact.TButton',command=lambda v=fields['chart'],i=included:self.browse_path(v,'chart',i)).grid(row=row,column=3,padx=(0,10))
-            ttk.Entry(diffs,textvariable=fields['rating'],width=6).grid(row=row,column=4,padx=(0,8));ttk.Entry(diffs,textvariable=fields['indicator'],width=12).grid(row=row,column=5,padx=(0,10))
-            ttk.Entry(diffs,textvariable=fields['background'],width=20).grid(row=row,column=6,sticky='ew',padx=(0,6));ttk.Button(diffs,text='选择',style='Compact.TButton',command=lambda v=fields['background']:self.browse_path(v,'background')).grid(row=row,column=7)
+            ttk.Entry(diffs,textvariable=fields['constant'],width=6).grid(row=row,column=5,padx=(0,8))
+            ttk.Entry(diffs,textvariable=fields['rating'],width=6).grid(row=row,column=4,padx=(0,8));ttk.Entry(diffs,textvariable=fields['indicator'],width=9).grid(row=row,column=6,padx=(0,10))
+            ttk.Entry(diffs,textvariable=fields['background'],width=15).grid(row=row,column=7,sticky='ew',padx=(0,6));ttk.Button(diffs,text='选择',style='Compact.TButton',command=lambda v=fields['background']:self.browse_path(v,'background')).grid(row=row,column=8)
+        ttk.Label(diffs, text="定数可留空。请填写正数，最多一位小数，例如 12.5。").grid(row=5, column=0, columnspan=9, sticky="w", pady=(10, 0))
         bg=pages['background'];bg.columnconfigure(1,weight=1);bg.rowconfigure(0,weight=1)
         self.bg_list=tk.Listbox(bg,font=('Microsoft YaHei UI',10),width=30,exportselection=False);self.bg_list.grid(row=0,column=0,sticky='nsew',padx=(0,14));self.bg_list.bind('<<ListboxSelect>>',self.preview_candidate)
         for item in candidates:self.bg_list.insert('end',item.name)
@@ -442,8 +538,20 @@ class ImportWindow:
         ttk.Button(buttons,text='采用图片',command=self.apply_candidate).pack(side='left');ttk.Button(buttons,text='本地图片',command=self.pick_image).pack(side='left',padx=6);ttk.Button(buttons,text='游戏背景',command=self.pick_native).pack(side='left');ttk.Button(buttons,text='游戏默认',command=self.default_background).pack(side='left',padx=6)
         ttk.Label(bg,textvariable=self.bg_text,wraplength=850).grid(row=2,column=0,columnspan=2,sticky='w',pady=(10,0));ttk.Checkbutton(bg,text='全部难度使用此背景',variable=self.override).grid(row=3,column=0,columnspan=2,sticky='w',pady=(6,0))
         actions=ttk.Frame(win,padding=(14,0,14,12));actions.grid(row=2,column=0,sticky='ew');ttk.Button(actions,text='取消',command=self.close).pack(side='left');self.folder_btn=ttk.Button(actions,text='独立导出',command=lambda:self.submit(True));self.folder_btn.pack(side='right',padx=(6,0));self.submit_btn=ttk.Button(actions,text='导入',style='Accent.TButton',command=self.submit);self.submit_btn.pack(side='right')
+        from extension_options import ExtensionOptions
+        self.extension = ExtensionOptions(book, win, self.extension_charts)
+        book.add(self.extension, text="扩展功能")
+        book.bind("<<NotebookTabChanged>>", self.refresh_extension, add="+")
         if candidates:self.bg_list.selection_set(0);self.preview_candidate()
         win.grab_set()
+
+    def extension_charts(self):
+        return {slot: self.diff_fields[slot]["chart"].get() for slot, include in self.slots.items()
+                if include.get() and self.diff_fields[slot]["chart"].get()}
+
+    def refresh_extension(self, _event=None):
+        if self.notebook.select() == str(self.extension):
+            self.extension.refresh_screens()
 
     def browse_path(self,var,kind,include=None):
         if self.app.busy:return
@@ -456,7 +564,7 @@ class ImportWindow:
     def snapshot(self):
         fields={key:var.get() for key,var in self.fields.items()}
         rows=[{'slot':slot,**{key:var.get() for key,var in self.diff_fields[slot].items()}} for slot,var in self.slots.items() if var.get()]
-        return read_import_edits(fields,rows)
+        return read_import_edits(fields, rows, self.extension.snapshot(self.extension_charts()))
 
     def preview_candidate(self,event=None):
         selected=self.bg_list.curselection()
@@ -529,9 +637,9 @@ class ImportWindow:
             try:return import_project(src,service,pack,**values)
             finally:
                 if src.session:src.session.release()
-        def done(result):
-            self.app.log('Import completed: '+str(result.folder));self.close();self.app.refresh(pack.folder);messagebox.showinfo('已导出' if folder else '已导入',str(result.folder),parent=self.app.root)
-        self.app.run_job('正在转换并写入歌曲目录…',work,done)
+        def done(result,count):
+            self.app.log('Import completed: '+str(result.folder));self.close();self.app.refresh(pack.folder);messagebox.showinfo('已导出' if folder else '已导入',str(result.folder)+warning_summary(count),parent=self.app.root)
+        self.app.run_job('正在转换并写入歌曲目录…',work,done,with_warning_count=True)
         # Controls recover even when a worker fails; a new submission still goes through all gates.
         def enable():
             if self.closed:return
@@ -558,7 +666,7 @@ class ConverterWindow:
         if not self.paths or self.app.busy:return
         out=filedialog.askdirectory(parent=self.win,title='转换输出目录')
         if not out:return
-        paths=list(self.paths);target=self.target.get();self.app.run_job('正在转换…',lambda:batch_convert(paths,target,Path(out),overwrite=False,unique_names=True),lambda result:messagebox.showinfo('转换完成',f'已转换 {len(result)} 个文件。',parent=self.win))
+        paths=list(self.paths);target=self.target.get();self.app.run_job('正在转换…',lambda:batch_convert(paths,target,Path(out),overwrite=False,unique_names=True),lambda result,count:messagebox.showinfo('转换完成',f'已转换 {len(result)} 个文件'+warning_summary(count)+'。',parent=self.win),with_warning_count=True)
 
 def main():
     import argparse

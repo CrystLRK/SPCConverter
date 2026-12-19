@@ -12,3 +12,6 @@ output/
 
 *.log
 *.tmp
+
+# Local validation sources stay local.
+/tests/

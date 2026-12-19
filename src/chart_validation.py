@@ -19,7 +19,15 @@ TRACKMOVE_MAGIC = 0x54524B
 SHOWTEXT_MAGIC = 0x545854
 AUDIOOFFSET_MAGIC = 0x414F46
 SCENECONTROL_MAGIC = 0x53434E
+SCENE_HIDEGROUP = 2
 SCENE_SCREEN = 3
+SCENE_GROUP_ALPHA = 5
+SCENE_ANOMALY_SCREEN = 6
+HIDEGROUP_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_HIDEGROUP
+NORMAL_SCREEN_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_SCREEN
+GROUP_ALPHA_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_GROUP_ALPHA
+ANOMALY_SCREEN_FLAGS = (SCENECONTROL_MAGIC << 8) | SCENE_ANOMALY_SCREEN
+SIGNED_INT_MAX = (1 << 31) - 1
 SCREEN_EFFECT_IDS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
 SETCOLOR_MAGIC = 0x434F4C
 LINE_MAGIC = 0x4C494E
@@ -134,7 +142,28 @@ def _validate_note(note: Any, index: int) -> None:
     flags = _integer(note.get("flags", 0), f"{path}.flags") & MASK32
     line = _integer(note.get("line", 0), f"{path}.line")
 
-    if note_type in (1, 2):
+    if note_type in (1, 2) and flags & 0x10000000:
+        allowed = (0x10000000, 0x10008000) if note_type == 1 else (0x10000000,)
+        center, end_center, width, end_width = note["fractions"]
+        if (flags not in allowed or note.get("track") != 1 or (note_type == 1 and end_ms != start_ms)
+                or center != end_center or width != end_width or center[1] != width[1]
+                or width[0] <= 0 or width[1] <= 0 or end_ms > 2147483647
+                or not -2147483648 <= center[0] <= 2147483647
+                or max(width) > 2147483647):
+            _fail(path, "自由地键需要一致的中心、正宽度和正分母")
+    elif note_type == 1 and flags & 0x04000000:
+        if flags not in (0x04000000, 0x0C000000):
+            _fail(f"{path}.flags", "skynote 不能混用其它音符标记")
+        if end_ms != start_ms or _integer(note.get("track"), f"{path}.track") != 4:
+            _fail(path, "skynote 必须是 Sky 层的瞬时音符")
+        if fractions[2] <= 0:
+            _fail(f"{path}.fractions", "skynote 宽度必须大于0")
+        if flags & 0x08000000:
+            if fractions[1] != fractions[3] or not math.isfinite(float(fractions[1])):
+                _fail(f"{path}.fractions", "3D skynote 高度必须有限且一致")
+        elif fractions[0] != fractions[1] or fractions[2] != fractions[3]:
+            _fail(f"{path}.fractions", "skynote 必须有一致中心和正宽度")
+    elif note_type in (1, 2):
         lane_number = fractions[0] * 4
         if lane_number.denominator != 1 or not 0 <= lane_number <= 5:
             _fail(f"{path}.fractions[0]", "地键轨道必须在 0..5")
@@ -167,8 +196,15 @@ def _validate_note(note: Any, index: int) -> None:
                 _fail(f"{path}.flags", "trackmove ease 必须在 0..3")
         elif magic == SCENECONTROL_MAGIC:
             mode = flags & 0xFF
-            if mode not in (1, 2, SCENE_SCREEN, 4):
+            if mode not in (1, 2, SCENE_SCREEN, 4, SCENE_GROUP_ALPHA,
+                            SCENE_ANOMALY_SCREEN, 7):
                 _fail(f"{path}.flags", "不支持的 scenecontrol mode")
+            if mode == 7:
+                (alpha, den), (target, unit), (duration, one), *spare = note["fractions"]
+                if (not 0 <= alpha <= 255 or den != 255 or not 0 <= target <= 4
+                        or unit != 1 or any(tuple(x) != (0, 1) for x in spare)
+                        or end_ms != 0 or not 0 <= duration <= 2147483647 or one != 1 or line != 0 or note.get("track") != 4):
+                    _fail(path, "无效的 huddisplay 参数")
             if mode == SCENE_SCREEN:
                 try:
                     validate_special_screen(
@@ -222,6 +258,9 @@ def _validate_note(note: Any, index: int) -> None:
                 _fail(f"{path}.line", "timinggroup angle group 必须在 1..掩码范围")
             if note.get("timeMs") != 0 or note.get("endMs") != 0:
                 _fail(path, "timinggroup angle 元数据时间必须为 0")
+            for slot, name in ((2, "noshadow"), (3, "ignoremirror")):
+                if tuple(note["fractions"][slot]) not in ((0, 1), (1, 1)):
+                    _fail(f"{path}.fractions[{slot}]", f"{name} 必须为 0/1 或 1/1")
             for pair_index, name in enumerate(("anglex", "angley")):
                 if fractions[pair_index].denominator != 1:
                     _fail(
@@ -272,6 +311,76 @@ def _validate_event(event: Any, index: int) -> None:
         _fail(f"{path}.type", f"不支持的 event type {event_type}")
 
 
+def validate_new_scene_controls(notes: list[dict[str, Any]]) -> None:
+    """Check grouped targets and SCN 5/6 in standard and binary inputs."""
+    normal_screen = False
+    anomaly_screen = False
+    anomaly_declaration = False
+    for index, note in enumerate(notes):
+        flags = int(note.get("flags", 0)) & MASK32
+        if flags == HIDEGROUP_FLAGS:
+            path = f"notes[{index}]"
+            group = _integer(note.get("line"), f"{path}.line")
+            if not 1 <= group <= TIMING_GROUP_MASK:
+                _fail(f"{path}.line", "hidegroup 需要非主组编号")
+            continue
+        if flags == NORMAL_SCREEN_FLAGS:
+            normal_screen = normal_screen or int(note["type"]) == 3
+            continue
+        if flags not in (GROUP_ALPHA_FLAGS, ANOMALY_SCREEN_FLAGS):
+            continue
+
+        path = f"notes[{index}]"
+        if int(note["type"]) != 3:
+            _fail(f"{path}.type", "SCN 5/6 必须使用 type 3 容器")
+        time_ms = _integer(note.get("timeMs"), f"{path}.timeMs")
+        end_ms = _integer(note.get("endMs"), f"{path}.endMs")
+        group = _integer(note.get("line"), f"{path}.line")
+        if _integer(note.get("track"), f"{path}.track") != 4:
+            _fail(f"{path}.track", "SCN 5/6 必须使用 Sky 层")
+        if not 0 <= time_ms <= SIGNED_INT_MAX:
+            _fail(f"{path}.timeMs", "SCN 5/6 时间超出非负 int32 范围")
+        pairs = tuple(
+            tuple(_integer(value, f"{path}.fractions[{i}][{j}]")
+                  for j, value in enumerate(pair))
+            for i, pair in enumerate(note["fractions"])
+        )
+        if any(not -SIGNED_INT_MAX - 1 <= n <= SIGNED_INT_MAX or
+               not -SIGNED_INT_MAX - 1 <= d <= SIGNED_INT_MAX or d == 0
+               for n, d in pairs):
+            _fail(f"{path}.fractions", "SCN 5/6 需要可编码的 int32 分数对")
+
+        if flags == GROUP_ALPHA_FLAGS:
+            if not 1 <= group <= TIMING_GROUP_MASK or end_ms != 0:
+                _fail(path, "alpha 需要非主组编号和固定为 0 的 End")
+            (alpha, alpha_den), (duration, duration_den), spare2, spare3 = pairs
+            if (not 0 <= alpha <= 255 or alpha_den != 255 or duration < 0
+                    or duration_den != 1 or spare2 != (0, 1) or spare3 != (0, 1)):
+                _fail(f"{path}.fractions", "alpha 载荷必须为 (alphaByte,255)、"
+                      "(durationMs,1) 及两个 (0,1)")
+            continue
+
+        if group == 0:
+            if time_ms != 0 or end_ms != 0 or pairs != ((0, 1),) * 4:
+                _fail(path, "ONLY_ANOMALY 空声明必须使用全零载荷")
+            if anomaly_declaration:
+                _fail(path, "ONLY_ANOMALY 空声明只能出现一次")
+            anomaly_declaration = True
+        else:
+            if not 0 < group <= MASK64 or not 0 <= end_ms <= SIGNED_INT_MAX:
+                _fail(path, "ONLY_ANOMALY SCREEN 组字段或过渡时间越界")
+            try:
+                validate_special_screen(group, end_ms, [n / d for n, d in pairs])
+            except ValueError as exc:
+                _fail(path, str(exc))
+            anomaly_screen = True
+
+    if normal_screen and (anomaly_screen or anomaly_declaration):
+        _fail("notes", "普通 SCREEN (SCN 3) 不能与 ONLY_ANOMALY (SCN 6) 混用")
+    if anomaly_declaration and anomaly_screen:
+        _fail("notes", "有 SCREEN 事件时不能同时写 ONLY_ANOMALY 空声明")
+
+
 def validate_standard_chart(
     obj: Mapping[str, Any],
 ) -> None:
@@ -283,8 +392,13 @@ def validate_standard_chart(
         _fail("notes", "必须是数组")
     if not isinstance(events, list):
         _fail("events", "必须是数组")
+    group_records = {}
     for index, note in enumerate(notes):
         _validate_note(note, index)
+        if note["type"] == 3 and (int(note.get("flags", 0)) >> 8) & 0xFFFFFF == TIMINGGROUP_ANGLE_MAGIC:
+            value = note["fractions"]
+            if group_records.setdefault(note["line"], value) != value:
+                _fail(f"notes[{index}]", "同一时间组的角度或开关冲突")
         note_index = _integer(
             note.get("index"), f"notes[{index}].index")
         if note_index != index:
@@ -292,6 +406,7 @@ def validate_standard_chart(
                 f"notes[{index}].index",
                 f"必须等于数组位置 {index}，得到 {note_index}",
             )
+    validate_new_scene_controls(notes)
     for index, event in enumerate(events):
         _validate_event(event, index)
         event_id = _integer(
@@ -328,3 +443,42 @@ def validate_standard_chart(
         validate_chart_scene(obj)
     except SceneError as exc:
         raise ChartValidationError(str(exc)) from exc
+
+
+def initialize_timing_group_tracks(obj: dict, warn=None) -> dict:
+    """Complete missing effective group-speed coverage; never change the main group.
+
+    Source text checks actual TRACK statements before flattening. Already-flat
+    data can only identify type5 effective-speed coverage, not its source syntax.
+    The returned chart shares immutable input records; caller-owned data is not edited.
+    """
+    first: dict[int, int] = {}
+    for note in obj["notes"]:
+        if int(note["type"]) == 3 and ((int(note.get("flags", 0)) >> 8) & 0xFFFFFF) not in (LINE_MAGIC, ARC_MAGIC, FLICK3D_MAGIC):
+            continue
+        group = (int(note["line"]) >> 32) & TIMING_GROUP_MASK
+        if group:
+            time = int(note["timeMs"])
+            first[group] = min(first.get(group, time), time)
+    earliest: dict[int, int] = {}
+    for event in obj.get("events", []):
+        if int(event["type"]) == 5:
+            group, time = int(event["speed"]), int(event["timeMs"])
+            earliest[group] = min(earliest.get(group, time), time)
+    additions = []
+    next_id = max((int(e["id"]) for e in obj.get("events", [])), default=-1) + 1
+    for group, time in sorted(first.items()):
+        if group in earliest and earliest[group] <= time:
+            continue
+        additions.append({"id": next_id, "type": 5, "timeMs": time,
+                          "value": 1.0, "speed": float(group), "groupBpm": 0.0})
+        next_id += 1
+        message = f"timinggroup({group}) 首音符同刻或之前缺少有效流速事件，已在 {time}ms 补 TRACK=1"
+        if warn is not None: warn(message)
+        else: print("  [WARN] " + message)
+    if not additions:
+        return obj
+    result = dict(obj)
+    result["events"] = sorted(list(obj.get("events", [])) + additions, key=lambda e: e["timeMs"])
+    result["eventCount"] = len(result["events"])
+    return result
